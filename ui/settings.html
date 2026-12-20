@@ -26,7 +26,7 @@
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 10v4M8 6v12M12 9v6M16 5v14M20 10v4"/></svg>
         </span>
         <span class="brand-name" data-tauri-drag-region>Lingora</span>
-        <span class="brand-ver" data-tauri-drag-region>v0.1.0</span>
+        <span class="brand-ver" data-tauri-drag-region>v0.1.1</span>
         <span class="badge" data-tauri-drag-region>ฟรี</span>
       </div>
 
@@ -49,6 +49,13 @@
       <button type="button" class="side-btn" data-pane="key-agent" title="OpenRouter">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z"/></svg>
         <span>OpenRouter</span>
+      </button>
+
+      <div class="side-sep"></div>
+      <div class="side-group">ระบบ</div>
+      <button type="button" class="side-btn" data-pane="update" title="อัปเดต">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+        <span>อัปเดต</span>
       </button>
 
       <div class="side-spacer"></div>
@@ -149,6 +156,23 @@
         <button id="saveAgent" class="btn-primary" type="button">บันทึกคีย์ Agent</button>
         <p id="agentMsg" class="keys-msg" hidden></p>
       </section>
+
+      <section id="pane-update" class="pane">
+        <h1 class="page-title">อัปเดต</h1>
+        <p class="lead">อัปเดตแอปในตัว ไม่ต้องโหลด installer ใหม่</p>
+        <div class="panel">
+          <div class="key-row">
+            <span class="dot live"></span>
+            <strong>เวอร์ชันปัจจุบัน</strong>
+            <span id="curVersion">—</span>
+          </div>
+          <p id="updateStatus" class="hint">กดตรวจสอบเพื่อดูว่ามีเวอร์ชันใหม่หรือไม่</p>
+          <div class="update-actions">
+            <button id="checkUpdate" class="btn-secondary" type="button">ตรวจสอบอัปเดต</button>
+            <button id="installUpdate" class="btn-primary" type="button" hidden>อัปเดตเลย</button>
+          </div>
+        </div>
+      </section>
     </main>
   </div>
 </div>
@@ -177,6 +201,7 @@ function switchPane(name, updateHash = true) {
   $$('.pane').forEach((p) => p.classList.toggle('active', p.id === `pane-${target}`));
   $('.content').scrollTop = 0;
   if (updateHash) history.replaceState(null, '', `#${target}`);
+  if (target === 'update' && typeof checkUpdate === 'function') checkUpdate();
 }
 
 $$('.side-btn[data-pane]').forEach((btn) => {
@@ -193,6 +218,7 @@ async function loadSettings() {
   $('#opacityVal').textContent = `${Math.round(s.overlay_opacity * 100)}%`;
   $('#model').value = s.openrouter_model;
   $('#model').placeholder = s.default_openrouter_model;
+  if (s.version) $('#curVersion').textContent = `v${s.version}`;
 }
 
 async function saveSettings(patch, toast = 'บันทึกแล้ว') {
@@ -302,6 +328,45 @@ async function saveOneKey(kind) {
 
 $('#saveSoniox').addEventListener('click', () => saveOneKey('soniox'));
 $('#saveAgent').addEventListener('click', () => saveOneKey('openrouter'));
+
+/* ---------- In-app update ---------- */
+
+async function checkUpdate() {
+  const status = $('#updateStatus');
+  const checkBtn = $('#checkUpdate');
+  const installBtn = $('#installUpdate');
+  if (checkBtn.disabled) return;
+  checkBtn.disabled = true;
+  installBtn.hidden = true;
+  status.textContent = 'กำลังตรวจสอบอัปเดต…';
+  try {
+    const info = await invoke('check_update');
+    if (info) {
+      status.textContent = `มีเวอร์ชันใหม่ v${info.version} (ตอนนี้ v${info.current_version})`;
+      installBtn.textContent = `อัปเดตเป็น v${info.version}`;
+      installBtn.hidden = false;
+    } else {
+      status.textContent = 'เป็นเวอร์ชันล่าสุดแล้ว';
+    }
+  } catch (err) {
+    status.textContent = 'ตรวจสอบไม่สำเร็จ: ' + String(err);
+  } finally {
+    checkBtn.disabled = false;
+  }
+}
+
+$('#checkUpdate').addEventListener('click', checkUpdate);
+$('#installUpdate').addEventListener('click', async () => {
+  const btn = $('#installUpdate');
+  btn.disabled = true;
+  $('#updateStatus').textContent = 'กำลังดาวน์โหลดและติดตั้งอัปเดต… แอปจะรีสตาร์ตเองเมื่อเสร็จ';
+  try {
+    await invoke('install_update');
+  } catch (err) {
+    $('#updateStatus').textContent = 'อัปเดตไม่สำเร็จ: ' + String(err);
+    btn.disabled = false;
+  }
+});
 
 switchPane((location.hash || '#captions').slice(1), false);
 loadSettings();

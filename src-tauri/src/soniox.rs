@@ -197,7 +197,7 @@ async fn connect_and_run(
 ) -> Result<(), String> {
     let mut request = URL.into_client_request().map_err(|e| e.to_string())?;
     let auth = HeaderValue::from_str(&format!("Bearer {}", cfg.api_key))
-        .map_err(|_| "SONIOX_API_KEY มีอักขระไม่ถูกต้อง".to_string())?;
+        .map_err(|_| "คีย์ Soniox มีอักขระไม่ถูกต้อง — ตรวจสอบที่ ตั้งค่า → Soniox".to_string())?;
     request.headers_mut().insert("Authorization", auth);
 
     let (mut ws, _) = tokio::time::timeout(Duration::from_secs(10), connect_async(request))
@@ -317,9 +317,9 @@ fn friendly_error(code: i64, value: &Value) -> String {
         .and_then(Value::as_str)
         .unwrap_or("");
     match code {
-        401 => "SONIOX_API_KEY ไม่ถูกต้องหรือหมดอายุ".into(),
+        401 => "คีย์ Soniox ไม่ถูกต้องหรือหมดอายุ — ตรวจสอบที่ ตั้งค่า → Soniox".into(),
         402 => "เครดิต Soniox หมดหรือเกินงบที่ตั้งไว้".into(),
-        403 => "API key ไม่มีสิทธิ์ใช้ realtime transcription / translation".into(),
+        403 => "คีย์ Soniox ไม่มีสิทธิ์ใช้ realtime transcription / translation".into(),
         408 => "Soniox timeout (ไม่มีข้อมูลเสียงส่งไป)".into(),
         429 => "เกินขีดจำกัดการเชื่อมต่อ Soniox".into(),
         _ => format!("Soniox error {code}: {detail}"),

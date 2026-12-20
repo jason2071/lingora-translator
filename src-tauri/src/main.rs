@@ -73,6 +73,7 @@ struct SettingsView {
     target_language: String,
     language_hints: Vec<String>,
     audio_source: String,
+    version: String,
     has_soniox_key: bool,
     has_openrouter_key: bool,
     default_openrouter_model: String,
@@ -108,6 +109,7 @@ fn settings_view(inner: &Inner) -> SettingsView {
         target_language: s.target_language.clone(),
         language_hints: s.language_hints.clone(),
         audio_source: s.audio_source.clone(),
+        version: env!("CARGO_PKG_VERSION").to_string(),
         has_soniox_key: has_env("SONIOX_API_KEY"),
         has_openrouter_key: has_env("OPENROUTER_API_KEY"),
         default_openrouter_model: settings::Settings::default().openrouter_model,
@@ -192,7 +194,7 @@ async fn start_stream(api: State<'_, Api>) -> Result<(), String> {
         .trim()
         .to_string();
     if api_key.is_empty() {
-        return Err("ยังไม่ได้ใส่ SONIOX_API_KEY ในไฟล์ .env".into());
+        return Err("ยังไม่ได้ใส่คีย์ Soniox — ไปที่ ตั้งค่า → Soniox เพื่อกรอกคีย์".into());
     }
     let (hints, target, source_mode) = {
         let s = inner.settings.lock().unwrap();
@@ -396,6 +398,41 @@ fn keys_view() -> KeysView {
     }
 }
 
+#[derive(Serialize)]
+struct UpdateInfo {
+    version: String,
+    current_version: String,
+    notes: Option<String>,
+}
+
+#[tauri::command]
+async fn check_update(app: tauri::AppHandle) -> Result<Option<UpdateInfo>, String> {
+    use tauri_plugin_updater::UpdaterExt;
+    let updater = app.updater().map_err(|e| e.to_string())?;
+    let update = updater.check().await.map_err(|e| e.to_string())?;
+    Ok(update.map(|update| UpdateInfo {
+        version: update.version.clone(),
+        current_version: update.current_version.clone(),
+        notes: update.body.clone(),
+    }))
+}
+
+#[tauri::command]
+async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri_plugin_updater::UpdaterExt;
+    let updater = app.updater().map_err(|e| e.to_string())?;
+    let update = updater
+        .check()
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "ไม่มีอัปเดตใหม่".to_string())?;
+    update
+        .download_and_install(|_chunk, _total| {}, || {})
+        .await
+        .map_err(|e| e.to_string())?;
+    app.restart();
+}
+
 #[tauri::command]
 fn window_minimize(window: tauri::WebviewWindow) {
     let _ = window.minimize();
@@ -433,7 +470,7 @@ async fn fetch_openrouter_models() -> Result<Vec<String>, String> {
         .trim()
         .to_string();
     if key.is_empty() {
-        return Err("ยังไม่ได้ใส่ OPENROUTER_API_KEY ในไฟล์ .env".into());
+        return Err("ยังไม่ได้ใส่คีย์ OpenRouter — ไปที่ ตั้งค่า → OpenRouter เพื่อกรอกคีย์".into());
     }
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(15))
@@ -471,6 +508,7 @@ fn main() {
     settings::load_keys_into_env();
     let api = Api::new();
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             // Second launch: bring the existing main window to the front instead of opening another one.
             if let Some(window) = app.get_webview_window("main") {
@@ -492,7 +530,9 @@ fn main() {
             save_keys,
             window_minimize,
             window_toggle_maximize,
-            window_close
+            window_close,
+            check_update,
+            install_update
         ])
         .setup(|app| {
             let overlay = WebviewWindowBuilder::new(

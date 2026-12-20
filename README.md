@@ -19,7 +19,7 @@ make build        # release exe ที่ src-tauri/target/release/lingora.exe
 make test         # unit tests
 ```
 
-## สร้างตัวติดตั้ง (Installer)
+## สร้างตัวติดตั้ง (Installer) + ไฟล์อัปเดต
 
 ต้องมี Tauri CLI ครั้งเดียว:
 
@@ -27,17 +27,17 @@ make test         # unit tests
 make installer-cli     # = cargo install tauri-cli --version "^2" --locked
 ```
 
-สั่ง build:
+ signing key สำหรับ auto-update อยู่ที่ `%USERPROFILE%\.lingora\updater.key` (อย่า commit/ทำหาย — Makefile ตั้ง `TAURI_SIGNING_PRIVATE_KEY` ให้อัตโนมัติ)
 
 ```powershell
-make installer         # ได้ทั้ง NSIS และ MSI
-make installer-nsis    # เฉพาะ setup .exe (เบากว่า)
-make installer-msi     # เฉพาะ .msi
+make installer         # NSIS setup + .sig (updater artifact)
+make manifest          # เขียน latest.json สำหรับ Tauri Updater
 ```
 
 ผลลัพธ์ (มี WebView2 + DirectML.dll แนบในตัว):
-- `src-tauri/target/release/bundle/nsis/Lingora_0.1.0_x64-setup.exe`
-- `src-tauri/target/release/bundle/msi/Lingora_0.1.0_x64_en-US.msi`
+- `src-tauri/target/release/bundle/nsis/Lingora_<version>_x64-setup.exe`
+- `src-tauri/target/release/bundle/nsis/Lingora_<version>_x64-setup.exe.sig`
+- `src-tauri/target/release/bundle/latest.json`
 
 ## อัปเดตเวอร์ชัน / ปล่อย Release
 
@@ -45,11 +45,19 @@ make installer-msi     # เฉพาะ .msi
 
 ```powershell
 make version VERSION=0.2.0   # bump ไฟล์ทั้งหมด (ยังไม่ commit)
-make build                   # เช็กว่า build ผ่าน
-make installer               # สร้าง installer เวอร์ชันใหม่
-make tag                     # สร้าง annotated tag v0.2.0 + push
-make release VERSION=0.2.0   # bump + commit + tag + push ให้ในคำสั่งเดียว
+make installer               # build NSIS + .sig
+make manifest                # latest.json
+make release VERSION=0.2.0   # bump + commit + tag + push (ทำก่อน/หลัง build ก็ได้)
+gh release create v0.2.0 `
+  src-tauri/target/release/bundle/nsis/Lingora_0.2.0_x64-setup.exe `
+  src-tauri/target/release/bundle/nsis/Lingora_0.2.0_x64-setup.exe.sig `
+  src-tauri/target/release/bundle/latest.json `
+  --title "Lingora v0.2.0" --notes "what's new"
 ```
+
+- ในแอป: ตั้งค่า → เมนู **อัปเดต** → ตรวจสอบอัปเดต → กด "อัปเดตเป็น vX.Y.Z" (ดาวน์โหลด+ติดตั้ง+รีสตาร์ตเอง)
+- endpoint ของ updater: `https://github.com/jason2071/lingora-translator/releases/latest/download/latest.json`
+- MSI ถูกตัดออก เพราะ Tauri auto-update บน Windows ใช้ได้กับ NSIS เท่านั้น
 
 หรือเรียกตรง: `node scripts/version.mjs bump 0.2.0` / `tag --push` / `release 0.2.0`
 
@@ -62,7 +70,7 @@ make release VERSION=0.2.0   # bump + commit + tag + push ให้ในคำ�
 | หน้า | หน้าที่ |
 |---|---|
 | `control.html` | การ์ดข้อความสดแยก Speaker 1/2/3/4 พร้อมเวลา, แหล่งเสียง (เสียงระบบ / ไมโครโฟน / เสียงระบบ + ไมโครโฟน), Overlay, เริ่ม/หยุด และปุ่มไปตั้งค่า — อยู่ใน footer ทั้งหมด ไม่มี header bar |
-| `settings.html` | หน้าตั้งค่าแบบ **sidebar** แบ่งเมนูชัดเจน: ซับไตเติล (ขนาด/ความทึบ), AI Agent (โมเดล OpenRouter + refresh/autocomplete), **Soniox** (คีย์เสียง), **OpenRouter** (คีย์ Agent) |
+| `settings.html` | หน้าตั้งค่าแบบ **sidebar** แบ่งเมนูชัดเจน: ซับไตเติล (ขนาด/ความทึบ), AI Agent (โมเดล OpenRouter + refresh/autocomplete), **Soniox** (คีย์เสียง), **OpenRouter** (คีย์ Agent), **อัปเดต** (ตรวจสอบ + อัปเดตในแอป) |
 | overlay | หน้าต่างซับไตเติลลอยตัวล่างกลางจอ (ค่าเริ่มต้นปิด กดสวิตช์ Overlay ในหน้าหลักจึงแสดง) คลิกทะลุ |
 
 ## ข้อมูลในเครื่อง

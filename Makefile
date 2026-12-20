@@ -2,7 +2,11 @@ CARGO ?= cargo
 MANIFEST := src-tauri/Cargo.toml
 EXE := src-tauri/target/release/lingora.exe
 
-.PHONY: run build test check fmt clippy clean installer installer-cli installer-nsis installer-msi version tag release
+# Updater signing key (kept outside the repo). Override with env if needed.
+TAURI_SIGNING_PRIVATE_KEY ?= $(subst \,/,$(USERPROFILE))/.lingora/updater.key
+export TAURI_SIGNING_PRIVATE_KEY
+
+.PHONY: run build test check fmt clippy clean installer installer-cli installer-nsis version tag release manifest
 
 VERSION ?=
 
@@ -22,8 +26,8 @@ installer:
 installer-nsis:
 	cd src-tauri && $(CARGO) tauri build --bundles nsis
 
-installer-msi:
-	cd src-tauri && $(CARGO) tauri build --bundles msi
+manifest:
+	node scripts/updater-manifest.mjs
 
 test:
 	$(CARGO) test --manifest-path $(MANIFEST)

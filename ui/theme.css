@@ -546,6 +546,12 @@ nav button.active {
 .footer-msg { color: var(--err); }
 .footer-warn { color: var(--warn); }
 
+.footer-warn a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .footer-warn code,
 .hint code {
   font-family: ui-monospace, Consolas, monospace;
@@ -1193,6 +1199,42 @@ input[type="range"]::-webkit-slider-thumb {
 .btn-primary:disabled {
   opacity: 0.55;
   cursor: default;
+}
+
+.btn-secondary {
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--card-2);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.btn-secondary:hover {
+  border-color: var(--border-strong);
+  background: #272d40;
+}
+
+.btn-secondary:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.update-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.update-actions .btn-primary {
+  width: auto;
+  flex: 1 1 auto;
+  height: 38px;
+  font-size: 13px;
 }
 
 .keys-msg {
