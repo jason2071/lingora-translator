@@ -39,6 +39,20 @@ make installer-msi     # เฉพาะ .msi
 - `src-tauri/target/release/bundle/nsis/Lingora_0.1.0_x64-setup.exe`
 - `src-tauri/target/release/bundle/msi/Lingora_0.1.0_x64_en-US.msi`
 
+## อัปเดตเวอร์ชัน / ปล่อย Release
+
+เวอร์ชันเก็บอยู่ที่ `src-tauri/Cargo.toml`, `Cargo.lock`, `tauri.conf.json` และตัวเลข `vX.Y.Z` ใน UI — ใช้สคริปต์แก้ให้ครบ:
+
+```powershell
+make version VERSION=0.2.0   # bump ไฟล์ทั้งหมด (ยังไม่ commit)
+make build                   # เช็กว่า build ผ่าน
+make installer               # สร้าง installer เวอร์ชันใหม่
+make tag                     # สร้าง annotated tag v0.2.0 + push
+make release VERSION=0.2.0   # bump + commit + tag + push ให้ในคำสั่งเดียว
+```
+
+หรือเรียกตรง: `node scripts/version.mjs bump 0.2.0` / `tag --push` / `release 0.2.0`
+
 หรือใช้ cargo ตรง ๆ: `cd src-tauri; cargo run` / `cargo build --release`
 
 3. เปิดคลิป/ไลฟ์สดให้มีเสียงออกลำโพงหรือหูฟัง แล้วกด **เริ่มแปล**

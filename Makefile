@@ -2,7 +2,9 @@ CARGO ?= cargo
 MANIFEST := src-tauri/Cargo.toml
 EXE := src-tauri/target/release/lingora.exe
 
-.PHONY: run build test check fmt clippy clean installer installer-cli installer-nsis installer-msi
+.PHONY: run build test check fmt clippy clean installer installer-cli installer-nsis installer-msi version tag release
+
+VERSION ?=
 
 run:
 	$(CARGO) run --manifest-path $(MANIFEST)
@@ -34,6 +36,15 @@ fmt:
 
 clippy:
 	$(CARGO) clippy --manifest-path $(MANIFEST) -- -D warnings
+
+version:
+	node scripts/version.mjs bump $(VERSION)
+
+tag:
+	node scripts/version.mjs tag --push
+
+release:
+	node scripts/version.mjs release $(VERSION)
 
 clean:
 	$(CARGO) clean --manifest-path $(MANIFEST)
