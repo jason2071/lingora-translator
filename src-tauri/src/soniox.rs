@@ -1,0 +1,389 @@
+use futures_util::{SinkExt, StreamExt};
+use serde::Serialize;
+use serde_json::{json, Value};
+use std::time::Duration;
+use tokio::sync::{mpsc, watch};
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_tungstenite::tungstenite::http::HeaderValue;
+use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::connect_async;
+
+const URL: &str = "wss://stt-rt.soniox.com/transcribe-websocket";
+
+#[derive(Clone)]
+pub struct StreamConfig {
+    pub api_key: String,
+    pub target_language: String,
+    pub language_hints: Vec<String>,
+}
+
+pub enum StreamEvent {
+    Live,
+    Reconnecting(String),
+    Stopped,
+    Text(Vec<Line>),
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct Line {
+    pub speaker: String,
+    pub ts: u64,
+    pub original: String,
+    pub translation: String,
+}
+
+#[derive(Default)]
+pub struct Tokens {
+    lines: Vec<Line>,
+    last_speaker: String,
+    nonfinal_original: String,
+    nonfinal_original_speaker: String,
+    nonfinal_translation: String,
+    nonfinal_translation_speaker: String,
+}
+
+fn token_speaker(token: &Value) -> Option<String> {
+    match token.get("speaker") {
+        Some(Value::String(s)) if !s.is_empty() => Some(s.clone()),
+        Some(Value::Number(n)) => Some(n.to_string()),
+        _ => None,
+    }
+}
+
+impl Tokens {
+    pub fn feed(&mut self, tokens: &[Value]) {
+        let mut nonfinal_original = String::new();
+        let mut nonfinal_original_speaker = String::new();
+        let mut nonfinal_translation = String::new();
+        let mut nonfinal_translation_speaker = String::new();
+
+        for token in tokens {
+            let text = token.get("text").and_then(Value::as_str).unwrap_or("");
+            // Soniox control markers: <end> = endpoint detected, <fin> = manual finalize done.
+            if matches!(text, "<end>" | "<fin>") {
+                continue;
+            }
+            let is_final = token.get("is_final").and_then(Value::as_bool).unwrap_or(false);
+            let is_translation =
+                token.get("translation_status").and_then(Value::as_str) == Some("translation");
+
+            if is_translation {
+                let speaker = token_speaker(token)
+                    .or_else(|| (!self.last_speaker.is_empty()).then(|| self.last_speaker.clone()))
+                    .unwrap_or_else(|| "1".into());
+                if is_final {
+                    self.append_translation(&speaker, text);
+                } else {
+                    nonfinal_translation_speaker = speaker;
+                    nonfinal_translation.push_str(text);
+                }
+            } else {
+                let speaker = token_speaker(token)
+                    .or_else(|| (!self.last_speaker.is_empty()).then(|| self.last_speaker.clone()))
+                    .unwrap_or_else(|| "1".into());
+                if is_final {
+                    self.last_speaker = speaker.clone();
+                    match self.lines.last_mut() {
+                        Some(line) if line.speaker == speaker => line.original.push_str(text),
+                        _ => self.lines.push(Line {
+                            speaker,
+                            ts: crate::settings::now_ms(),
+                            original: text.to_string(),
+                            translation: String::new(),
+                        }),
+                    }
+                } else {
+                    nonfinal_original_speaker = speaker;
+                    nonfinal_original.push_str(text);
+                }
+            }
+        }
+
+        self.nonfinal_original = nonfinal_original;
+        self.nonfinal_original_speaker = nonfinal_original_speaker;
+        self.nonfinal_translation = nonfinal_translation;
+        self.nonfinal_translation_speaker = nonfinal_translation_speaker;
+    }
+
+    fn append_translation(&mut self, speaker: &str, text: &str) {
+        if text.is_empty() {
+            return;
+        }
+        if let Some(line) = self.lines.iter_mut().rev().find(|l| l.speaker == speaker) {
+            line.translation.push_str(text);
+        } else if let Some(line) = self.lines.last_mut() {
+            line.translation.push_str(text);
+        } else {
+            self.lines.push(Line {
+                speaker: speaker.to_string(),
+                ts: crate::settings::now_ms(),
+                original: String::new(),
+                translation: text.to_string(),
+            });
+        }
+    }
+
+    pub fn snapshot(&self) -> Vec<Line> {
+        let mut lines = self.lines.clone();
+        if !self.nonfinal_original.is_empty() {
+            let speaker = self.nonfinal_original_speaker.clone();
+            match lines.last_mut() {
+                Some(line) if line.speaker == speaker => {
+                    line.original.push_str(&self.nonfinal_original)
+                }
+                _ => lines.push(Line {
+                    speaker,
+                    ts: crate::settings::now_ms(),
+                    original: self.nonfinal_original.clone(),
+                    translation: String::new(),
+                }),
+            }
+        }
+        if !self.nonfinal_translation.is_empty() {
+            let speaker = self.nonfinal_translation_speaker.clone();
+            if let Some(line) = lines.iter_mut().rev().find(|l| l.speaker == speaker) {
+                line.translation.push_str(&self.nonfinal_translation);
+            } else if let Some(last) = lines.last_mut() {
+                last.translation.push_str(&self.nonfinal_translation);
+            } else {
+                lines.push(Line {
+                    speaker,
+                    ts: crate::settings::now_ms(),
+                    original: String::new(),
+                    translation: self.nonfinal_translation.clone(),
+                });
+            }
+        }
+        lines
+    }
+}
+
+pub async fn run_stream(
+    cfg: StreamConfig,
+    mut frames: mpsc::Receiver<Vec<u8>>,
+    mut stop: watch::Receiver<bool>,
+    on: impl Fn(StreamEvent) + Send + Sync + 'static,
+) {
+    let mut tokens = Tokens::default();
+    let mut backoff = 1u64;
+    while !*stop.borrow() {
+        match connect_and_run(&cfg, &mut frames, &mut stop, &mut tokens, &on).await {
+            Ok(()) => backoff = 1,
+            Err(err) => {
+                if *stop.borrow() {
+                    break;
+                }
+                on(StreamEvent::Reconnecting(err));
+            }
+        }
+        if *stop.borrow() || frames.is_closed() {
+            break;
+        }
+        tokio::select! {
+            _ = tokio::time::sleep(Duration::from_secs(backoff)) => {}
+            _ = stop.changed() => {}
+        }
+        backoff = (backoff * 2).min(5);
+    }
+    on(StreamEvent::Stopped);
+}
+
+async fn connect_and_run(
+    cfg: &StreamConfig,
+    frames: &mut mpsc::Receiver<Vec<u8>>,
+    stop: &mut watch::Receiver<bool>,
+    tokens: &mut Tokens,
+    on: &(impl Fn(StreamEvent) + Send + Sync),
+) -> Result<(), String> {
+    let mut request = URL.into_client_request().map_err(|e| e.to_string())?;
+    let auth = HeaderValue::from_str(&format!("Bearer {}", cfg.api_key))
+        .map_err(|_| "SONIOX_API_KEY มีอักขระไม่ถูกต้อง".to_string())?;
+    request.headers_mut().insert("Authorization", auth);
+
+    let (mut ws, _) = tokio::time::timeout(Duration::from_secs(10), connect_async(request))
+        .await
+        .map_err(|_| "เชื่อมต่อ Soniox หมดเวลา".to_string())?
+        .map_err(|e| format!("เชื่อมต่อ Soniox ไม่สำเร็จ: {e}"))?;
+
+    let start = json!({
+        "model": "stt-rt-v6",
+        "audio_format": "pcm_s16le",
+        "sample_rate": 16000,
+        "num_channels": 1,
+        "language_hints": cfg.language_hints,
+        "enable_language_identification": true,
+        "enable_speaker_diarization": true,
+        "enable_endpoint_detection": true,
+        "translation": { "type": "one_way", "target_language": cfg.target_language }
+    });
+    ws.send(Message::Text(start.to_string().into()))
+        .await
+        .map_err(|e| e.to_string())?;
+    on(StreamEvent::Live);
+
+    let mut ping = tokio::time::interval_at(
+        tokio::time::Instant::now() + Duration::from_secs(5),
+        Duration::from_secs(5),
+    );
+    ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut ping_id = 0u64;
+    let mut graceful = false;
+
+    loop {
+        tokio::select! {
+            changed = stop.changed() => {
+                if changed.is_err() || *stop.borrow() {
+                    graceful = true;
+                    break;
+                }
+            }
+            frame = frames.recv() => {
+                match frame {
+                    Some(pcm) => ws.send(Message::Binary(pcm.into())).await.map_err(|e| e.to_string())?,
+                    None => { graceful = true; break; }
+                }
+            }
+            _ = ping.tick() => {
+                ping_id += 1;
+                let ping_msg = json!({ "type": "ping", "id": ping_id }).to_string();
+                ws.send(Message::Text(ping_msg.into())).await.map_err(|e| e.to_string())?;
+            }
+            msg = ws.next() => {
+                match msg {
+                    Some(Ok(Message::Text(text))) => {
+                        if handle_message(text.as_str(), tokens, on)? {
+                            break;
+                        }
+                    }
+                    Some(Ok(Message::Close(_))) | None => {
+                        return Err("การเชื่อมต่อ Soniox ถูกปิด".into());
+                    }
+                    Some(Err(e)) => return Err(format!("WebSocket: {e}")),
+                    Some(Ok(_)) => {}
+                }
+            }
+        }
+    }
+
+    if graceful {
+        let _ = ws.send(Message::Text(String::new().into())).await;
+        let deadline = tokio::time::sleep(Duration::from_millis(1500));
+        tokio::pin!(deadline);
+        loop {
+            tokio::select! {
+                _ = &mut deadline => break,
+                msg = ws.next() => match msg {
+                    Some(Ok(Message::Text(text))) => {
+                        if let Ok(finished) = handle_message(text.as_str(), tokens, on) {
+                            if finished {
+                                break;
+                            }
+                        }
+                    }
+                    Some(Ok(_)) => {}
+                    _ => break,
+                }
+            }
+        }
+        let _ = ws.close(None).await;
+    }
+    Ok(())
+}
+
+/// Returns Ok(true) when the server sent its finished response.
+fn handle_message(
+    text: &str,
+    tokens: &mut Tokens,
+    on: &(impl Fn(StreamEvent) + Send + Sync),
+) -> Result<bool, String> {
+    let value: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    if let Some(code) = value.get("error_code").and_then(Value::as_i64) {
+        return Err(friendly_error(code, &value));
+    }
+    if value.get("finished").and_then(Value::as_bool) == Some(true) {
+        return Ok(true);
+    }
+    if let Some(items) = value.get("tokens").and_then(Value::as_array) {
+        tokens.feed(items);
+        on(StreamEvent::Text(tokens.snapshot()));
+    }
+    Ok(false)
+}
+
+fn friendly_error(code: i64, value: &Value) -> String {
+    let detail = value
+        .get("error_message")
+        .or_else(|| value.get("error_type"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    match code {
+        401 => "SONIOX_API_KEY ไม่ถูกต้องหรือหมดอายุ".into(),
+        402 => "เครดิต Soniox หมดหรือเกินงบที่ตั้งไว้".into(),
+        403 => "API key ไม่มีสิทธิ์ใช้ realtime transcription / translation".into(),
+        408 => "Soniox timeout (ไม่มีข้อมูลเสียงส่งไป)".into(),
+        429 => "เกินขีดจำกัดการเชื่อมต่อ Soniox".into(),
+        _ => format!("Soniox error {code}: {detail}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn summary(lines: &[Line]) -> Vec<(String, String, String)> {
+        lines
+            .iter()
+            .map(|l| (l.speaker.clone(), l.original.clone(), l.translation.clone()))
+            .collect()
+    }
+
+    #[test]
+    fn groups_tokens_by_speaker_with_nonfinal_reset() {
+        let mut t = Tokens::default();
+        t.feed(&[
+            json!({"text": "Hello", "is_final": true, "translation_status": "original", "speaker": "1"}),
+            json!({"text": "สวัสดี", "is_final": true, "translation_status": "translation", "speaker": "1"}),
+            json!({"text": "I", "is_final": true, "translation_status": "original", "speaker": "2"}),
+            json!({"text": " am", "is_final": false, "translation_status": "original", "speaker": "2"}),
+            json!({"text": "ฉัน", "is_final": true, "translation_status": "translation", "speaker": "2"}),
+            json!({"text": "สบาย", "is_final": false, "translation_status": "translation"}),
+        ]);
+        assert_eq!(
+            summary(&t.snapshot()),
+            vec![
+                ("1".into(), "Hello".into(), "สวัสดี".into()),
+                ("2".into(), "I am".into(), "ฉันสบาย".into()),
+            ]
+        );
+
+        // Non-final text is reset on the next response; only final tokens accumulate.
+        t.feed(&[
+            json!({"text": " am", "is_final": true, "translation_status": "original", "speaker": "2"}),
+            json!({"text": " fine.", "is_final": true, "translation_status": "original", "speaker": "2"}),
+            json!({"text": "สบายดี", "is_final": true, "translation_status": "translation"}),
+        ]);
+        assert_eq!(
+            summary(&t.snapshot()),
+            vec![
+                ("1".into(), "Hello".into(), "สวัสดี".into()),
+                ("2".into(), "I am fine.".into(), "ฉันสบายดี".into()),
+            ]
+        );
+    }
+
+    #[test]
+    fn ignores_end_and_fin_markers() {
+        let mut t = Tokens::default();
+        t.feed(&[
+            json!({"text": "Bye bye.", "is_final": true, "translation_status": "original", "speaker": "1"}),
+            json!({"text": " บายบาย", "is_final": true, "translation_status": "translation", "speaker": "1"}),
+            json!({"text": "<end>", "is_final": true, "translation_status": "original", "speaker": "1"}),
+            json!({"text": "<fin>", "is_final": true, "translation_status": "original", "speaker": "1"}),
+        ]);
+        let lines = t.snapshot();
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].original, "Bye bye.");
+        assert_eq!(lines[0].translation, " บายบาย");
+    }
+
+}

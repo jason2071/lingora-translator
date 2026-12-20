@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ตั้งค่า · Lingora</title>
+<link rel="stylesheet" href="theme.css">
+</head>
+<body class="page">
+<div class="app">
+  <div class="win-controls floating">
+    <button id="winMin" class="win-btn" type="button" title="ย่อ" aria-label="ย่อ">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg>
+    </button>
+    <button id="winMax" class="win-btn" type="button" title="ขยาย" aria-label="ขยาย">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+    </button>
+    <button id="winClose" class="win-btn close" type="button" title="ปิด" aria-label="ปิด">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+  </div>
+  <div class="settings-shell">
+    <aside class="side" aria-label="ตั้งค่า" data-tauri-drag-region>
+      <div class="brand side-brand" data-tauri-drag-region>
+        <span class="brand-mark" data-tauri-drag-region>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 10v4M8 6v12M12 9v6M16 5v14M20 10v4"/></svg>
+        </span>
+        <span class="brand-name" data-tauri-drag-region>Lingora</span>
+        <span class="brand-ver" data-tauri-drag-region>v0.1.0</span>
+        <span class="badge" data-tauri-drag-region>ฟรี</span>
+      </div>
+
+      <div class="side-group">การแปล</div>
+      <button type="button" class="side-btn active" data-pane="captions" title="ซับไตเติล">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="14" x="3" y="5" rx="2.5"/><path d="M7 15h4M15 15h2M7 11h2M13 11h4"/></svg>
+        <span>ซับไตเติล</span>
+      </button>
+      <button type="button" class="side-btn" data-pane="agent" title="AI Agent">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z"/></svg>
+        <span>AI Agent</span>
+      </button>
+
+      <div class="side-sep"></div>
+      <div class="side-group">คีย์ API</div>
+      <button type="button" class="side-btn" data-pane="key-audio" title="Soniox">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h3M7 9v6M12 6v12M17 9v6M22 12h-3"/></svg>
+        <span>Soniox</span>
+      </button>
+      <button type="button" class="side-btn" data-pane="key-agent" title="OpenRouter">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z"/></svg>
+        <span>OpenRouter</span>
+      </button>
+
+      <div class="side-spacer"></div>
+      <a class="side-btn side-back" href="control.html" title="หน้าแปล">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg>
+        <span>หน้าแปล</span>
+      </a>
+    </aside>
+
+    <main class="content">
+      <section id="pane-captions" class="pane active">
+        <h1 class="page-title">ซับไตเติล</h1>
+        <p class="lead">ปรับขนาดตัวอักษรและความทึบของการ์ดซับลอยตัว</p>
+        <div class="panel">
+          <div class="slider-head">
+            <span class="label" style="margin:0">ขนาดตัวอักษร</span>
+            <span id="fontVal" class="value"></span>
+          </div>
+          <input id="font" type="range" min="18" max="48" step="1">
+          <div class="slider-head">
+            <span class="label" style="margin:0">ความทึบของการ์ด</span>
+            <span id="opacityVal" class="value"></span>
+          </div>
+          <input id="opacity" type="range" min="0.5" max="0.98" step="0.01" style="margin-bottom:0">
+        </div>
+      </section>
+
+      <section id="pane-agent" class="pane">
+        <h1 class="page-title">AI Agent</h1>
+        <p class="lead">โมเดล OpenRouter ที่ใช้เกลาคำแปล · ค่าเริ่มต้นเป็นโมเดลเร็ว</p>
+        <div class="panel">
+          <label class="label" for="model">โมเดล</label>
+          <div class="model-row">
+            <input id="model" type="text" spellcheck="false" autocomplete="off" list="modelList">
+            <button id="refreshModels" class="icon-refresh" type="button" title="ดึงรายการโมเดลจาก OpenRouter" aria-label="ดึงรายการโมเดลจาก OpenRouter">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+            </button>
+          </div>
+          <datalist id="modelList"></datalist>
+          <p id="modelHint" class="hint">เปลี่ยนแล้วระบบจะจำไว้ให้ · กดปุ่มรีเฟรชเพื่อดึงรายการโมเดลมาให้เลือก</p>
+        </div>
+      </section>
+
+      <section id="pane-key-audio" class="pane">
+        <h1 class="page-title">Soniox</h1>
+        <p class="lead">คีย์เสียงสำหรับถอดเสียงและแปลแบบเรียลไทม์ (เสียงระบบ / ไมโครโฟน)</p>
+        <div class="panel key-panel">
+          <div class="key-head">
+            <div class="key-ident">
+              <span class="key-badge">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h3M7 9v6M12 6v12M17 9v6M22 12h-3"/></svg>
+              </span>
+              <div>
+                <div class="key-name">Soniox</div>
+                <div class="key-desc">ถอดเสียงและแปลแบบเรียลไทม์ · stt-rt-v6</div>
+              </div>
+            </div>
+            <span id="sonioxStatus" class="key-status"><span class="dot"></span><span></span></span>
+          </div>
+          <div class="key-input-row">
+            <input id="sonioxKey" type="password" autocomplete="off" spellcheck="false" placeholder="วางคีย์ Soniox ที่นี่">
+            <button type="button" class="icon-refresh reveal" data-for="sonioxKey" title="แสดง/ซ่อนคีย์" aria-label="แสดง/ซ่อนคีย์">
+              <svg class="eye-on" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg class="eye-off" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 5.2A10.6 10.6 0 0 1 12 5c6.5 0 10 7 10 7a17.6 17.6 0 0 1-3.3 4.2"/><path d="M6.5 6.7C3.7 8.5 2 12 2 12s3.5 7 10 7a9.8 9.8 0 0 0 4.4-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
+            </button>
+          </div>
+          <p id="sonioxHint" class="hint"></p>
+        </div>
+        <button id="saveSoniox" class="btn-primary" type="button">บันทึกคีย์เสียง</button>
+        <p id="sonioxMsg" class="keys-msg" hidden></p>
+      </section>
+
+      <section id="pane-key-agent" class="pane">
+        <h1 class="page-title">OpenRouter</h1>
+        <p class="lead">คีย์ Agent สำหรับ AI Agent เกลาคำแปล · เลือกโมเดลได้ที่เมนู AI Agent</p>
+        <div class="panel key-panel">
+          <div class="key-head">
+            <div class="key-ident">
+              <span class="key-badge">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z"/></svg>
+              </span>
+              <div>
+                <div class="key-name">OpenRouter</div>
+                <div class="key-desc">AI Agent เกลาคำแปล</div>
+              </div>
+            </div>
+            <span id="openrouterStatus" class="key-status"><span class="dot"></span><span></span></span>
+          </div>
+          <div class="key-input-row">
+            <input id="openrouterKey" type="password" autocomplete="off" spellcheck="false" placeholder="วางคีย์ OpenRouter ที่นี่">
+            <button type="button" class="icon-refresh reveal" data-for="openrouterKey" title="แสดง/ซ่อนคีย์" aria-label="แสดง/ซ่อนคีย์">
+              <svg class="eye-on" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg class="eye-off" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 5.2A10.6 10.6 0 0 1 12 5c6.5 0 10 7 10 7a17.6 17.6 0 0 1-3.3 4.2"/><path d="M6.5 6.7C3.7 8.5 2 12 2 12s3.5 7 10 7a9.8 9.8 0 0 0 4.4-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
+            </button>
+          </div>
+          <p id="openrouterHint" class="hint"></p>
+        </div>
+        <button id="saveAgent" class="btn-primary" type="button">บันทึกคีย์ Agent</button>
+        <p id="agentMsg" class="keys-msg" hidden></p>
+      </section>
+    </main>
+  </div>
+</div>
+<div id="toast" class="toast">บันทึกแล้ว</div>
+<script src="titlebar.js"></script>
+<script>
+const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => Array.from(document.querySelectorAll(s));
+let toastTimer = null;
+
+function showToast(text) {
+  const el = $('#toast');
+  el.textContent = text;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 1600);
+}
+
+/* ---------- Sidebar ---------- */
+
+function switchPane(name, updateHash = true) {
+  const valid = $$('.pane').some((p) => p.id === `pane-${name}`);
+  const target = valid ? name : 'captions';
+  $$('.side-btn').forEach((b) => b.classList.toggle('active', b.dataset.pane === target));
+  $$('.pane').forEach((p) => p.classList.toggle('active', p.id === `pane-${target}`));
+  $('.content').scrollTop = 0;
+  if (updateHash) history.replaceState(null, '', `#${target}`);
+}
+
+$$('.side-btn[data-pane]').forEach((btn) => {
+  btn.addEventListener('click', () => switchPane(btn.dataset.pane));
+});
+
+/* ---------- Settings: captions + agent ---------- */
+
+async function loadSettings() {
+  const s = await invoke('get_settings');
+  $('#font').value = s.font_size;
+  $('#fontVal').textContent = `${s.font_size} px`;
+  $('#opacity').value = s.overlay_opacity;
+  $('#opacityVal').textContent = `${Math.round(s.overlay_opacity * 100)}%`;
+  $('#model').value = s.openrouter_model;
+  $('#model').placeholder = s.default_openrouter_model;
+}
+
+async function saveSettings(patch, toast = 'บันทึกแล้ว') {
+  await invoke('save_settings', { patch });
+  showToast(toast);
+  loadSettings();
+}
+
+$('#font').addEventListener('input', (e) => {
+  $('#fontVal').textContent = `${e.target.value} px`;
+});
+$('#font').addEventListener('change', (e) => saveSettings({ font_size: Number(e.target.value) }));
+
+$('#opacity').addEventListener('input', (e) => {
+  $('#opacityVal').textContent = `${Math.round(Number(e.target.value) * 100)}%`;
+});
+$('#opacity').addEventListener('change', (e) => saveSettings({ overlay_opacity: Number(e.target.value) }));
+
+$('#model').addEventListener('change', (e) => {
+  const value = e.target.value.trim();
+  if (value) saveSettings({ openrouter_model: value });
+});
+
+$('#refreshModels').addEventListener('click', async () => {
+  const btn = $('#refreshModels');
+  const hint = $('#modelHint');
+  btn.classList.add('loading');
+  btn.disabled = true;
+  hint.textContent = 'กำลังดึงรายการโมเดล…';
+  try {
+    const models = await invoke('fetch_openrouter_models');
+    const list = $('#modelList');
+    list.replaceChildren(...models.map((id) => {
+      const option = document.createElement('option');
+      option.value = id;
+      return option;
+    }));
+    hint.textContent = `มี ${models.length} โมเดล — พิมพ์ในช่องโมเดลเพื่อค้นหา/เลือก`;
+  } catch (err) {
+    hint.textContent = String(err);
+  } finally {
+    btn.classList.remove('loading');
+    btn.disabled = false;
+  }
+});
+
+/* ---------- Keys ---------- */
+
+function renderKey(prefix, set, hint) {
+  const status = $(`#${prefix}Status`);
+  status.classList.toggle('set', set);
+  status.querySelector('span:last-child').textContent = set ? 'พร้อมใช้' : 'ยังไม่ตั้งค่า';
+  const input = $(`#${prefix}Key`);
+  input.placeholder = set ? 'เว้นว่างไว้หากไม่ต้องการเปลี่ยนคีย์' : input.dataset.emptyPlaceholder;
+  $(`#${prefix}Hint`).textContent = set ? `คีย์ปัจจุบัน: ${hint}` : 'ยังไม่ได้ตั้งค่า';
+}
+
+function renderKeys(k) {
+  renderKey('soniox', k.soniox_set, k.soniox_hint);
+  renderKey('openrouter', k.openrouter_set, k.openrouter_hint);
+}
+
+async function loadKeys() {
+  $('#sonioxKey').dataset.emptyPlaceholder = 'วางคีย์ Soniox ที่นี่';
+  $('#openrouterKey').dataset.emptyPlaceholder = 'วางคีย์ OpenRouter ที่นี่';
+  renderKeys(await invoke('get_keys'));
+}
+
+$$('.reveal').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const input = document.getElementById(btn.dataset.for);
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    btn.classList.toggle('revealed', show);
+  });
+});
+
+async function saveOneKey(kind) {
+  const isAudio = kind === 'soniox';
+  const input = isAudio ? $('#sonioxKey') : $('#openrouterKey');
+  const msg = isAudio ? $('#sonioxMsg') : $('#agentMsg');
+  const btn = isAudio ? $('#saveSoniox') : $('#saveAgent');
+  const value = input.value.trim();
+  if (!value) {
+    msg.hidden = false;
+    msg.className = 'keys-msg';
+    msg.textContent = 'ยังไม่ได้กรอกคีย์ใหม่';
+    return;
+  }
+  btn.disabled = true;
+  try {
+    const view = await invoke('save_keys', isAudio
+      ? { soniox: value, openrouter: null }
+      : { soniox: null, openrouter: value });
+    input.value = '';
+    renderKeys(view);
+    msg.hidden = true;
+    showToast('บันทึกคีย์แล้ว');
+  } catch (err) {
+    msg.hidden = false;
+    msg.className = 'keys-msg err';
+    msg.textContent = String(err);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+$('#saveSoniox').addEventListener('click', () => saveOneKey('soniox'));
+$('#saveAgent').addEventListener('click', () => saveOneKey('openrouter'));
+
+switchPane((location.hash || '#captions').slice(1), false);
+loadSettings();
+loadKeys();
+</script>
+</body>
+</html>
