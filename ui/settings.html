@@ -26,7 +26,7 @@
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 10v4M8 6v12M12 9v6M16 5v14M20 10v4"/></svg>
         </span>
         <span class="brand-name" data-tauri-drag-region>Lingora</span>
-        <span class="brand-ver" data-tauri-drag-region>v0.1.1</span>
+        <span class="brand-ver" data-tauri-drag-region>v0.1.2</span>
         <span class="badge" data-tauri-drag-region>ฟรี</span>
       </div>
 
@@ -35,11 +35,6 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="14" x="3" y="5" rx="2.5"/><path d="M7 15h4M15 15h2M7 11h2M13 11h4"/></svg>
         <span>ซับไตเติล</span>
       </button>
-      <button type="button" class="side-btn" data-pane="agent" title="AI Agent">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z"/></svg>
-        <span>AI Agent</span>
-      </button>
-
       <div class="side-sep"></div>
       <div class="side-group">คีย์ API</div>
       <button type="button" class="side-btn" data-pane="key-audio" title="Soniox">
@@ -83,22 +78,6 @@
         </div>
       </section>
 
-      <section id="pane-agent" class="pane">
-        <h1 class="page-title">AI Agent</h1>
-        <p class="lead">โมเดล OpenRouter ที่ใช้เกลาคำแปล · ค่าเริ่มต้นเป็นโมเดลเร็ว</p>
-        <div class="panel">
-          <label class="label" for="model">โมเดล</label>
-          <div class="model-row">
-            <input id="model" type="text" spellcheck="false" autocomplete="off" list="modelList">
-            <button id="refreshModels" class="icon-refresh" type="button" title="ดึงรายการโมเดลจาก OpenRouter" aria-label="ดึงรายการโมเดลจาก OpenRouter">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
-            </button>
-          </div>
-          <datalist id="modelList"></datalist>
-          <p id="modelHint" class="hint">เปลี่ยนแล้วระบบจะจำไว้ให้ · กดปุ่มรีเฟรชเพื่อดึงรายการโมเดลมาให้เลือก</p>
-        </div>
-      </section>
-
       <section id="pane-key-audio" class="pane">
         <h1 class="page-title">Soniox</h1>
         <p class="lead">คีย์เสียงสำหรับถอดเสียงและแปลแบบเรียลไทม์ (เสียงระบบ / ไมโครโฟน)</p>
@@ -130,7 +109,7 @@
 
       <section id="pane-key-agent" class="pane">
         <h1 class="page-title">OpenRouter</h1>
-        <p class="lead">คีย์ Agent สำหรับ AI Agent เกลาคำแปล · เลือกโมเดลได้ที่เมนู AI Agent</p>
+        <p class="lead">คีย์และโมเดลของ OpenRouter สำหรับแผง Agent (สรุปย้อนหลัง + ถามตอบ)</p>
         <div class="panel key-panel">
           <div class="key-head">
             <div class="key-ident">
@@ -139,7 +118,7 @@
               </span>
               <div>
                 <div class="key-name">OpenRouter</div>
-                <div class="key-desc">AI Agent เกลาคำแปล</div>
+                <div class="key-desc">ใช้กับแผง Agent · สรุป &amp; ถามตอบจากที่แปลแล้ว</div>
               </div>
             </div>
             <span id="openrouterStatus" class="key-status"><span class="dot"></span><span></span></span>
@@ -155,6 +134,19 @@
         </div>
         <button id="saveAgent" class="btn-primary" type="button">บันทึกคีย์ Agent</button>
         <p id="agentMsg" class="keys-msg" hidden></p>
+
+        <div class="panel">
+          <h2 class="sec">โมเดล Agent</h2>
+          <label class="label" for="model">โมเดล</label>
+          <div class="model-row">
+            <input id="model" type="text" spellcheck="false" autocomplete="off" list="modelList">
+            <button id="refreshModels" class="icon-refresh" type="button" title="ดึงรายการโมเดลจาก OpenRouter" aria-label="ดึงรายการโมเดลจาก OpenRouter">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+            </button>
+          </div>
+          <datalist id="modelList"></datalist>
+          <p id="modelHint" class="hint">โมเดลที่แผง Agent ใช้ · เปลี่ยนแล้วบันทึกอัตโนมัติ · กดปุ่มรีเฟรชเพื่อดึงรายการจาก OpenRouter</p>
+        </div>
       </section>
 
       <section id="pane-update" class="pane">
@@ -195,6 +187,7 @@ function showToast(text) {
 /* ---------- Sidebar ---------- */
 
 function switchPane(name, updateHash = true) {
+  if (name === 'agent') name = 'key-agent';
   const valid = $$('.pane').some((p) => p.id === `pane-${name}`);
   const target = valid ? name : 'captions';
   $$('.side-btn').forEach((b) => b.classList.toggle('active', b.dataset.pane === target));

@@ -209,7 +209,7 @@
 - **หน้าต่าง frameless** (`decorations: false`): ไม่มี title bar ของ Windows; ใช้ `.titlebar` ภายในแอป (แบรนด์ + ปุ่มย่อ/ขยาย/ปิด เรียกคำสั่ง Rust `window_minimize` / `window_toggle_maximize` / `window_close`, ลากได้ด้วย `data-tauri-drag-region` + permission `core:window:allow-start-dragging`)
 - หน้าตั้งค่า: ปุ่มหน้าต่างเป็น `.win-controls.floating` มุมขวาบน; sidebar มี `data-tauri-drag-region` ให้ลากได้
 - `control.html` — แถบภาษา + การ์ดข้อความสดแยกผู้พูด + footer รวม control (แหล่งเสียง / Overlay / เริ่ม-หยุด / ตั้งค่า)
-- `settings.html` — หน้าตั้งค่าแบบ sidebar: เมนู ซับไตเติล / AI Agent (OpenRouter model + refresh) / Soniox (คีย์เสียง) / OpenRouter (คีย์ Agent); แบรนด์อยู่ใน sidebar ไม่มี header bar
+- `settings.html` — หน้าตั้งค่าแบบ sidebar: ซับไตเติล / Soniox (คีย์เสียง) / OpenRouter (คีย์ + โมเดล Agent + refresh รวมกัน) / อัปเดต; แบรนด์อยู่ใน sidebar ไม่มี header bar
 - overlay เป็นหน้าต่างแยกต่างหาก ไม่มีเมนู/ปุ่ม
 - ทุกหน้า (ยกเว้น overlay) สลับในหน้าต่างหลักหน้าต่างเดียว: หน้าแปลไม่มี header bar (ปุ่มตั้งค่าอยู่ใน footer), หน้าตั้งค่าใช้ sidebar
 - ธีมเดียวทั้งแอป: dark glass, accent เดียว, ระยะโปร่ง ไม่มีเส้นแบ่งหนา

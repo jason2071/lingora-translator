@@ -40,7 +40,14 @@ pub struct Tokens {
     nonfinal_original_speaker: String,
     nonfinal_translation: String,
     nonfinal_translation_speaker: String,
+    /// Set by `<end>`/`<fin>` or when the current card gets too long: next original token starts a new card.
+    force_new_line: bool,
+    /// Card that incoming translation tokens belong to.
+    translation_target: Option<usize>,
 }
+
+const MAX_LINE_ORIGINAL_CHARS: usize = 100;
+const MAX_LINE_TRANSLATION_CHARS: usize = 280;
 
 fn token_speaker(token: &Value) -> Option<String> {
     match token.get("speaker") {
@@ -60,7 +67,9 @@ impl Tokens {
         for token in tokens {
             let text = token.get("text").and_then(Value::as_str).unwrap_or("");
             // Soniox control markers: <end> = endpoint detected, <fin> = manual finalize done.
+            // Use them as card boundaries so long monologues split into readable cards.
             if matches!(text, "<end>" | "<fin>") {
+                self.force_new_line = true;
                 continue;
             }
             let is_final = token.get("is_final").and_then(Value::as_bool).unwrap_or(false);
@@ -83,14 +92,27 @@ impl Tokens {
                     .unwrap_or_else(|| "1".into());
                 if is_final {
                     self.last_speaker = speaker.clone();
-                    match self.lines.last_mut() {
-                        Some(line) if line.speaker == speaker => line.original.push_str(text),
-                        _ => self.lines.push(Line {
+                    let start_new = self.force_new_line
+                        || self.lines.last().map(|line| line.speaker != speaker).unwrap_or(true);
+                    if start_new {
+                        self.lines.push(Line {
                             speaker,
                             ts: crate::settings::now_ms(),
                             original: text.to_string(),
                             translation: String::new(),
-                        }),
+                        });
+                        self.force_new_line = false;
+                    } else if let Some(line) = self.lines.last_mut() {
+                        line.original.push_str(text);
+                    }
+                    let index = self.lines.len() - 1;
+                    self.translation_target = Some(index);
+                    if let Some(line) = self.lines.last() {
+                        if line.original.chars().count() >= MAX_LINE_ORIGINAL_CHARS
+                            || line.translation.chars().count() >= MAX_LINE_TRANSLATION_CHARS
+                        {
+                            self.force_new_line = true;
+                        }
                     }
                 } else {
                     nonfinal_original_speaker = speaker;
@@ -109,10 +131,16 @@ impl Tokens {
         if text.is_empty() {
             return;
         }
-        if let Some(line) = self.lines.iter_mut().rev().find(|l| l.speaker == speaker) {
-            line.translation.push_str(text);
-        } else if let Some(line) = self.lines.last_mut() {
-            line.translation.push_str(text);
+        let target = self
+            .translation_target
+            .filter(|index| *index < self.lines.len())
+            .or_else(|| self.lines.iter().rposition(|line| line.speaker == speaker))
+            .or_else(|| (!self.lines.is_empty()).then(|| self.lines.len() - 1));
+        if let Some(index) = target {
+            self.lines[index].translation.push_str(text);
+            if self.lines[index].translation.chars().count() >= MAX_LINE_TRANSLATION_CHARS {
+                self.force_new_line = true;
+            }
         } else {
             self.lines.push(Line {
                 speaker: speaker.to_string(),
@@ -120,6 +148,7 @@ impl Tokens {
                 original: String::new(),
                 translation: text.to_string(),
             });
+            self.translation_target = Some(self.lines.len() - 1);
         }
     }
 
@@ -127,21 +156,27 @@ impl Tokens {
         let mut lines = self.lines.clone();
         if !self.nonfinal_original.is_empty() {
             let speaker = self.nonfinal_original_speaker.clone();
-            match lines.last_mut() {
-                Some(line) if line.speaker == speaker => {
-                    line.original.push_str(&self.nonfinal_original)
-                }
-                _ => lines.push(Line {
+            let start_new = self.force_new_line
+                || lines.last().map(|line| line.speaker != speaker).unwrap_or(true);
+            if start_new {
+                lines.push(Line {
                     speaker,
                     ts: crate::settings::now_ms(),
                     original: self.nonfinal_original.clone(),
                     translation: String::new(),
-                }),
+                });
+            } else if let Some(line) = lines.last_mut() {
+                line.original.push_str(&self.nonfinal_original);
             }
         }
         if !self.nonfinal_translation.is_empty() {
             let speaker = self.nonfinal_translation_speaker.clone();
-            if let Some(line) = lines.iter_mut().rev().find(|l| l.speaker == speaker) {
+            if let Some(line) = self
+                .translation_target
+                .and_then(|index| lines.get_mut(index))
+            {
+                line.translation.push_str(&self.nonfinal_translation);
+            } else if let Some(line) = lines.iter_mut().rev().find(|l| l.speaker == speaker) {
                 line.translation.push_str(&self.nonfinal_translation);
             } else if let Some(last) = lines.last_mut() {
                 last.translation.push_str(&self.nonfinal_translation);
@@ -386,4 +421,36 @@ mod tests {
         assert_eq!(lines[0].translation, " บายบาย");
     }
 
+    #[test]
+    fn end_marker_starts_new_card_for_same_speaker() {
+        let mut t = Tokens::default();
+        t.feed(&[
+            json!({"text": "Bye bye.", "is_final": true, "translation_status": "original", "speaker": "1"}),
+            json!({"text": " บายบาย", "is_final": true, "translation_status": "translation", "speaker": "1"}),
+            json!({"text": "<end>", "is_final": true, "translation_status": "original", "speaker": "1"}),
+            json!({"text": "How are you?", "is_final": true, "translation_status": "original", "speaker": "1"}),
+            json!({"text": "สบายดีไหม", "is_final": true, "translation_status": "translation", "speaker": "1"}),
+        ]);
+        assert_eq!(
+            summary(&t.snapshot()),
+            vec![
+                ("1".into(), "Bye bye.".into(), " บายบาย".into()),
+                ("1".into(), "How are you?".into(), "สบายดีไหม".into()),
+            ]
+        );
+    }
+
+    #[test]
+    fn long_monologue_splits_into_cards() {
+        let mut t = Tokens::default();
+        let first = "ก".repeat(60);
+        let second = "ข".repeat(60);
+        t.feed(&[json!({"text": first, "is_final": true, "translation_status": "original", "speaker": "1"})]);
+        t.feed(&[json!({"text": second, "is_final": true, "translation_status": "original", "speaker": "1"})]);
+        assert_eq!(t.snapshot().len(), 1, "second chunk still fits under the card size limit");
+        t.feed(&[json!({"text": "จบ", "is_final": true, "translation_status": "original", "speaker": "1"})]);
+        let lines = t.snapshot();
+        assert_eq!(lines.len(), 2, "next chunk starts a new card once the previous card is full");
+        assert_eq!(lines[1].original, "จบ");
+    }
 }

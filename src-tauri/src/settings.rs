@@ -22,7 +22,7 @@ impl Default for Settings {
             language_hints: vec!["zh".into(), "en".into()],
             font_size: 30,
             overlay_opacity: 0.9,
-            openrouter_model: "google/gemini-2.5-flash-lite".into(),
+            openrouter_model: "google/gemini-3.1-flash-lite".into(),
         }
     }
 }
@@ -81,8 +81,13 @@ pub fn load_settings() -> Settings {
         .ok()
         .and_then(|text| serde_json::from_str(&text).ok())
         .unwrap_or_default();
-    // The old default is no longer offered by OpenRouter; move saved settings to the new default.
-    if data.openrouter_model.trim().is_empty() || data.openrouter_model == "google/gemini-2.5-flash" {
+    // Older built-in defaults are replaced by the current default (summaries/Q&A model).
+    if data.openrouter_model.trim().is_empty()
+        || matches!(
+            data.openrouter_model.as_str(),
+            "google/gemini-2.5-flash" | "google/gemini-2.5-flash-lite"
+        )
+    {
         data.openrouter_model = Settings::default().openrouter_model;
     }
     data

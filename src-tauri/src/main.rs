@@ -88,14 +88,6 @@ struct SettingsPatch {
     audio_source: Option<String>,
 }
 
-fn tail(text: &str, max_chars: usize) -> String {
-    let count = text.chars().count();
-    if count <= max_chars {
-        return text.to_string();
-    }
-    text.chars().skip(count - max_chars).collect()
-}
-
 fn has_env(name: &str) -> bool {
     std::env::var(name).map(|v| !v.trim().is_empty()).unwrap_or(false)
 }
@@ -120,18 +112,8 @@ fn settings_view(inner: &Inner) -> SettingsView {
 fn get_state(api: State<Api>) -> StateView {
     let live = api.inner.live.lock().unwrap();
     let s = api.inner.settings.lock().unwrap();
-    let skip = live.lines.len().saturating_sub(25);
-    let lines = live
-        .lines
-        .iter()
-        .skip(skip)
-        .map(|line| soniox::Line {
-            speaker: line.speaker.clone(),
-            ts: line.ts,
-            original: tail(&line.original, 500),
-            translation: tail(&line.translation, 500),
-        })
-        .collect();
+    let skip = live.lines.len().saturating_sub(400);
+    let lines = live.lines.iter().skip(skip).cloned().collect();
     StateView {
         status: live.status.clone(),
         message: live.message.clone(),
@@ -360,8 +342,8 @@ fn stop_inner(inner: &Inner) {
     let mut live = inner.live.lock().unwrap();
     live.status = "idle".into();
     live.message.clear();
-    // Keep the final transcript on screen after stopping; it is cleared when the next session starts.
-    live.started_at = None;
+    // Keep the final transcript + started_at (session id) on screen after stopping;
+    // they are replaced when the next session starts.
 }
 
 #[tauri::command]
@@ -463,6 +445,148 @@ fn save_keys(soniox: Option<String>, openrouter: Option<String>) -> Result<KeysV
     Ok(keys_view())
 }
 
+#[derive(Deserialize)]
+struct ChatTurn {
+    role: String,
+    content: String,
+}
+
+const MAX_TRANSCRIPT_CHARS: usize = 40_000;
+
+fn format_transcript(lines: &[soniox::Line]) -> String {
+    let first_ts = lines.iter().map(|l| l.ts).filter(|t| *t > 0).min().unwrap_or(0);
+    let mut out = String::new();
+    for line in lines {
+        let original = line.original.trim();
+        let translation = line.translation.trim();
+        if original.is_empty() && translation.is_empty() {
+            continue;
+        }
+        let secs = line.ts.saturating_sub(first_ts) / 1000;
+        let speaker = if line.speaker.is_empty() { "?" } else { line.speaker.as_str() };
+        out.push_str(&format!("[{:02}:{:02}] Speaker {}: ", secs / 60, secs % 60, speaker));
+        if !original.is_empty() {
+            out.push_str(original);
+        }
+        if !translation.is_empty() && translation != original {
+            if !original.is_empty() {
+                out.push_str(" → ");
+            }
+            out.push_str(translation);
+        }
+        out.push('\n');
+    }
+    let count = out.chars().count();
+    if count > MAX_TRANSCRIPT_CHARS {
+        out = out.chars().skip(count - MAX_TRANSCRIPT_CHARS).collect();
+    }
+    out.trim().to_string()
+}
+
+fn session_transcript(api: &Api) -> Result<String, String> {
+    let lines = api.inner.live.lock().unwrap().lines.clone();
+    let text = format_transcript(&lines);
+    if text.is_empty() {
+        return Err("ยังไม่มีข้อความที่แปล — เริ่มแปลก่อนแล้วค่อยถาม".into());
+    }
+    Ok(text)
+}
+
+async fn openrouter_chat(
+    model: String,
+    messages: serde_json::Value,
+    max_tokens: u32,
+) -> Result<String, String> {
+    let key = std::env::var("OPENROUTER_API_KEY")
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    if key.is_empty() {
+        return Err("ยังไม่ได้ใส่คีย์ OpenRouter — ไปที่ ตั้งค่า → OpenRouter เพื่อกรอกคีย์".into());
+    }
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(60))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let response = client
+        .post("https://openrouter.ai/api/v1/chat/completions")
+        .bearer_auth(key)
+        .header("HTTP-Referer", "https://github.com/jason2071/lingora-translator")
+        .header("X-Title", "Lingora")
+        .json(&serde_json::json!({
+            "model": model,
+            "messages": messages,
+            "temperature": 0.3,
+            "max_tokens": max_tokens
+        }))
+        .send()
+        .await
+        .map_err(|e| format!("เชื่อมต่อ OpenRouter ไม่สำเร็จ: {e}"))?;
+    let status = response.status();
+    let body: serde_json::Value = response.json().await.unwrap_or(serde_json::Value::Null);
+    if !status.is_success() {
+        let detail = body
+            .pointer("/error/message")
+            .and_then(|v| v.as_str())
+            .unwrap_or("unknown error");
+        return Err(format!("OpenRouter ({}): {}", status.as_u16(), detail));
+    }
+    let content = body
+        .pointer("/choices/0/message/content")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if content.is_empty() {
+        return Err("OpenRouter ไม่ได้ส่งคำตอบกลับมา".into());
+    }
+    Ok(content)
+}
+
+#[tauri::command]
+async fn summarize_session(api: State<'_, Api>) -> Result<String, String> {
+    let model = api.inner.settings.lock().unwrap().openrouter_model.clone();
+    let transcript = session_transcript(&api)?;
+    let messages = serde_json::json!([
+        {
+            "role": "system",
+            "content": format!(
+                "คุณเป็นผู้ช่วยที่กำลังดูไลฟ์อยู่กับผู้ใช้ สรุปจากบทถ่ายทอด/คำแปลภาษาไทยด้านล่างเท่านั้น\nสไตล์: เป็นกันเอง กระชับ เหมือนผู้ช่วยเล่าให้เพื่อนฟัง ไม่เป็นทางการ\nรูปแบบ: หัวข้อย่อยสั้น ๆ 3-6 ข้อ แต่ละข้อ 1 บรรทัด เก็บเฉพาะประเด็นสำคัญ (ชื่อ/ตัวเลขสำคัญใส่ไว้)\nห้ามเกริ่นนำหรือลงท้ายฟุ่มเฟือย ห้ามแต่งข้อมูลที่ไม่มีในบท ถ้าข้อมูลน้อยให้สรุปสั้นตามจริง\n\nบทถ่ายทอด:\n{transcript}"
+            )
+        },
+        { "role": "user", "content": "สรุปย้อนหลังให้หน่อย" }
+    ]);
+    openrouter_chat(model, messages, 450).await
+}
+
+#[tauri::command]
+async fn ask_session(
+    api: State<'_, Api>,
+    question: String,
+    history: Option<Vec<ChatTurn>>,
+) -> Result<String, String> {
+    let question = question.trim().to_string();
+    if question.is_empty() {
+        return Err("พิมพ์คำถามก่อน".into());
+    }
+    let model = api.inner.settings.lock().unwrap().openrouter_model.clone();
+    let transcript = session_transcript(&api)?;
+    let system = format!(
+        "คุณเป็นผู้ช่วยที่กำลังดูไลฟ์อยู่กับผู้ใช้ ตอบคำถามโดยใช้ข้อมูลจากบทถ่ายทอด/คำแปลด้านล่างเท่านั้น\nสไตล์: เป็นกันเอง กระชับ ตรงคำถาม เหมือนคุยกับเพื่อน ไม่ทางการ\nถ้าไม่มีข้อมูลในบท ให้ตอบสั้น ๆ ว่า \"ในบทที่แปลไว้ไม่มีพูดถึงเรื่องนี้\" ห้ามแต่งข้อมูลเอง\nอ้างอิง Speaker หรือเวลาเฉพาะเมื่อจำเป็น\n\nบทถ่ายทอด:\n{transcript}"
+    );
+    let mut messages = vec![serde_json::json!({ "role": "system", "content": system })];
+    if let Some(turns) = history {
+        let start = turns.len().saturating_sub(8);
+        for turn in &turns[start..] {
+            if matches!(turn.role.as_str(), "user" | "assistant") && !turn.content.trim().is_empty() {
+                messages.push(serde_json::json!({ "role": turn.role, "content": turn.content }));
+            }
+        }
+    }
+    messages.push(serde_json::json!({ "role": "user", "content": question }));
+    openrouter_chat(model, serde_json::Value::Array(messages), 450).await
+}
+
 #[tauri::command]
 async fn fetch_openrouter_models() -> Result<Vec<String>, String> {
     let key = std::env::var("OPENROUTER_API_KEY")
@@ -532,7 +656,9 @@ fn main() {
             window_toggle_maximize,
             window_close,
             check_update,
-            install_update
+            install_update,
+            summarize_session,
+            ask_session
         ])
         .setup(|app| {
             let overlay = WebviewWindowBuilder::new(
@@ -587,8 +713,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn tail_keeps_last_chars() {
-        assert_eq!(tail("สวัสดีครับ", 4), "ครับ");
-        assert_eq!(tail("abc", 10), "abc");
+    fn transcript_for_agent_formats_lines() {
+        let lines = vec![
+            soniox::Line {
+                speaker: "1".into(),
+                ts: 1_000,
+                original: "Hello".into(),
+                translation: "สวัสดี".into(),
+            },
+            soniox::Line {
+                speaker: "2".into(),
+                ts: 7_000,
+                original: "ขอบคุณ".into(),
+                translation: String::new(),
+            },
+        ];
+        let text = format_transcript(&lines);
+        assert_eq!(text, "[00:00] Speaker 1: Hello → สวัสดี\n[00:06] Speaker 2: ขอบคุณ");
     }
 }
