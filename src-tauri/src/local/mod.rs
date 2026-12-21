@@ -279,12 +279,18 @@ pub fn start(
 }
 
 const FRAME: usize = 512; // 32 ms @ 16 kHz
-const MAX_CHUNK_SAMPLES: usize = 16_000 * 2; // 2.0 s
-const OVERLAP_SAMPLES: usize = 16_000 * 24 / 100; // 0.24 s
-const SILENCE_FRAMES_END: usize = 10; // ~320 ms of silence closes a chunk
+const MAX_CHUNK_SAMPLES: usize = 16_000 * 5; // 5.0 s — fewer, more readable lines
+const OVERLAP_SAMPLES: usize = 16_000 * 3 / 10; // 0.30 s
+const SILENCE_FRAMES_END: usize = 15; // ~480 ms of silence closes a chunk
 const PRE_ROLL_FRAMES: usize = 6; // ~192 ms kept before speech starts
 const MIN_SPEECH_SAMPLES: usize = 16_000 / 5; // 200 ms
 const SPEECH_RMS: f32 = 0.003;
+
+// Cosine thresholds for CAM++ speaker embeddings. Chunks are short and can be
+// noisy, so a strict threshold splits one person into many speakers.
+const SPEAKER_MATCH_SIM: f32 = 0.45;
+const SPEAKER_STICKY_SIM: f32 = 0.35;
+const MAX_SPEAKERS: usize = 15;
 
 struct Chunk {
     samples: Vec<f32>,
@@ -431,6 +437,7 @@ fn dedupe_overlap(prev: &str, next: &str) -> String {
 struct SpeakerBook {
     centroids: Vec<(Vec<f32>, u32)>,
     last: String,
+    last_index: Option<usize>,
 }
 
 fn unit(v: &[f32]) -> Option<Vec<f32>> {
@@ -442,12 +449,36 @@ fn unit(v: &[f32]) -> Option<Vec<f32>> {
     }
 }
 
+fn cosine(a: &[f32], b: &[f32]) -> f32 {
+    a.iter().zip(b).map(|(x, y)| x * y).sum()
+}
+
 impl SpeakerBook {
     fn new() -> Self {
         Self {
             centroids: Vec::new(),
             last: "1".into(),
+            last_index: None,
         }
+    }
+
+    fn update(&mut self, idx: usize, emb: &[f32]) {
+        let (centroid, count) = &mut self.centroids[idx];
+        let new_count = *count + 1;
+        for (slot, value) in centroid.iter_mut().zip(emb) {
+            *slot = (*slot * (*count as f32) + *value) / new_count as f32;
+        }
+        *count = new_count;
+        if let Some(updated) = unit(centroid) {
+            *centroid = updated;
+        }
+    }
+
+    fn set_last(&mut self, idx: usize) -> String {
+        let label = format!("{}", idx + 1);
+        self.last = label.clone();
+        self.last_index = Some(idx);
+        label
     }
 
     fn assign(&mut self, embedding: Option<Vec<f32>>) -> String {
@@ -456,33 +487,33 @@ impl SpeakerBook {
         };
         let mut best: Option<(usize, f32)> = None;
         for (i, (centroid, _)) in self.centroids.iter().enumerate() {
-            let sim: f32 = centroid.iter().zip(&emb).map(|(a, b)| a * b).sum();
+            let sim = cosine(centroid, &emb);
             if best.map(|(_, s)| sim > s).unwrap_or(true) {
                 best = Some((i, sim));
             }
         }
         if let Some((i, sim)) = best {
-            if sim >= 0.55 || self.centroids.len() >= 15 {
-                let (centroid, count) = &mut self.centroids[i];
-                let new_count = *count + 1;
-                for (slot, value) in centroid.iter_mut().zip(&emb) {
-                    *slot = (*slot * (*count as f32) + *value) / new_count as f32;
-                }
-                *count = new_count;
-                if let Some(updated) = unit(centroid) {
-                    *centroid = updated;
-                }
-                let label = format!("{}", i + 1);
-                self.last = label.clone();
-                return label;
+            if sim >= SPEAKER_MATCH_SIM {
+                self.update(i, &emb);
+                return self.set_last(i);
             }
         }
-        if self.centroids.len() < 15 {
-            self.centroids.push((emb, 1));
+        // Short or noisy chunks often score lower than a clean match; keep the
+        // previous speaker instead of creating a new one on every weak match.
+        if let Some(idx) = self.last_index.filter(|&i| i < self.centroids.len()) {
+            if cosine(&self.centroids[idx].0, &emb) >= SPEAKER_STICKY_SIM {
+                return self.set_last(idx);
+            }
         }
-        let label = format!("{}", self.centroids.len().max(1));
-        self.last = label.clone();
-        label
+        if self.centroids.len() < MAX_SPEAKERS {
+            self.centroids.push((emb, 1));
+            let idx = self.centroids.len() - 1;
+            return self.set_last(idx);
+        }
+        if let Some((i, _)) = best {
+            return self.set_last(i);
+        }
+        self.last.clone()
     }
 }
 
@@ -1000,5 +1031,20 @@ mod tests {
         assert_eq!(a, "1");
         assert_eq!(b, "1");
         assert_eq!(c, "2");
+    }
+
+    #[test]
+    fn speaker_book_keeps_same_speaker_on_noisy_chunks() {
+        let mut book = SpeakerBook::new();
+        assert_eq!(book.assign(Some(vec![1.0, 0.0, 0.0])), "1");
+        // Previously below the 0.55 threshold and created a new speaker.
+        assert_eq!(book.assign(Some(vec![0.48, 0.877, 0.0])), "1");
+
+        let mut book = SpeakerBook::new();
+        assert_eq!(book.assign(Some(vec![1.0, 0.0, 0.0])), "1");
+        // Low-confidence chunk sticks to the previous speaker.
+        assert_eq!(book.assign(Some(vec![0.38, 0.925, 0.0])), "1");
+        // A clearly different voice still gets a new speaker.
+        assert_eq!(book.assign(Some(vec![0.0, 1.0, 0.0])), "2");
     }
 }

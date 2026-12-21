@@ -17,6 +17,11 @@ pub struct Settings {
     pub overlay_opacity: f32,
     pub agent_font_size: u32,
     pub openrouter_model: String,
+    pub overlay_x: Option<f64>,
+    pub overlay_y: Option<f64>,
+    pub overlay_w: Option<f64>,
+    pub overlay_h: Option<f64>,
+    pub overlay_show_original: bool,
 }
 
 impl Default for Settings {
@@ -29,10 +34,15 @@ impl Default for Settings {
             local_diarize: true,
             target_language: "th".into(),
             language_hints: vec!["zh".into(), "en".into()],
-            font_size: 30,
+            font_size: 20,
             overlay_opacity: 0.9,
             agent_font_size: 14,
             openrouter_model: "google/gemini-3.1-flash-lite".into(),
+            overlay_x: None,
+            overlay_y: None,
+            overlay_w: None,
+            overlay_h: None,
+            overlay_show_original: true,
         }
     }
 }
@@ -123,6 +133,9 @@ mod tests {
         let old: Settings = serde_json::from_str(r#"{"font_size":34}"#).unwrap();
         assert_eq!(old.font_size, 34);
         assert_eq!(old.agent_font_size, 14);
+        assert_eq!(old.overlay_w, None);
+        assert!(old.overlay_show_original);
+        assert_eq!(Settings::default().font_size, 20);
     }
 }
 

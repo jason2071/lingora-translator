@@ -133,6 +133,7 @@ struct StateView {
     message: String,
     lines: Vec<soniox::Line>,
     overlay_on: bool,
+    overlay_show_original: bool,
     session_started_at: Option<u64>,
     session_id: u64,
     font_size: u32,
@@ -162,6 +163,7 @@ struct SettingsView {
 struct SettingsPatch {
     font_size: Option<u32>,
     overlay_opacity: Option<f32>,
+    overlay_show_original: Option<bool>,
     agent_font_size: Option<u32>,
     openrouter_model: Option<String>,
     target_language: Option<String>,
@@ -237,6 +239,7 @@ fn get_state(api: State<Api>) -> StateView {
         message: live.message.clone(),
         lines,
         overlay_on: live.overlay_on,
+        overlay_show_original: s.overlay_show_original,
         session_started_at: live.started_at,
         session_id: live.session_id,
         font_size: s.font_size,
@@ -259,9 +262,45 @@ fn save_agent_chat(api: State<Api>, history: Vec<ChatTurn>) {
     persist_session(&api.inner);
 }
 
+fn save_overlay_geometry(app: &tauri::AppHandle, inner: &Inner) {
+    let Some(overlay) = app.get_webview_window("overlay") else {
+        return;
+    };
+    let (Ok(pos), Ok(size)) = (overlay.outer_position(), overlay.outer_size()) else {
+        return;
+    };
+    if size.width < 160 || size.height < 80 {
+        return;
+    }
+    let mut s = inner.settings.lock().unwrap();
+    let (x, y, w, h) = (pos.x as f64, pos.y as f64, size.width as f64, size.height as f64);
+    if s.overlay_x == Some(x)
+        && s.overlay_y == Some(y)
+        && s.overlay_w == Some(w)
+        && s.overlay_h == Some(h)
+    {
+        return;
+    }
+    s.overlay_x = Some(x);
+    s.overlay_y = Some(y);
+    s.overlay_w = Some(w);
+    s.overlay_h = Some(h);
+    settings::save_settings(&s);
+}
+
 #[tauri::command]
-fn set_overlay(api: State<Api>, on: bool) {
+fn save_overlay_bounds(app: tauri::AppHandle, api: State<Api>) {
+    save_overlay_geometry(&app, &api.inner);
+}
+
+#[tauri::command]
+fn set_overlay(app: tauri::AppHandle, api: State<Api>, on: bool) {
     api.inner.live.lock().unwrap().overlay_on = on;
+    if !on {
+        if let Some(overlay) = app.get_webview_window("overlay") {
+            let _ = overlay.set_ignore_cursor_events(true);
+        }
+    }
 }
 
 #[tauri::command]
@@ -300,6 +339,9 @@ fn save_settings(api: State<Api>, patch: SettingsPatch) -> SettingsView {
     }
     if let Some(v) = patch.overlay_opacity {
         s.overlay_opacity = v.clamp(0.5, 0.98);
+    }
+    if let Some(v) = patch.overlay_show_original {
+        s.overlay_show_original = v;
     }
     if let Some(v) = patch.agent_font_size {
         s.agent_font_size = v.clamp(12, 24);
@@ -884,6 +926,7 @@ fn main() {
             stop_stream,
             clear_session,
             set_overlay,
+            save_overlay_bounds,
             fetch_openrouter_models,
             get_keys,
             save_keys,
@@ -907,36 +950,71 @@ fn main() {
                 WebviewUrl::App("overlay.html".into()),
             )
             .title("Lingora Overlay")
-            .inner_size(1100.0, 190.0)
+            .inner_size(1100.0, 280.0)
+            .min_inner_size(360.0, 140.0)
             .decorations(false)
             .transparent(true)
             .always_on_top(true)
             .skip_taskbar(true)
             .focused(false)
             .shadow(false)
-            .resizable(false)
+            .resizable(true)
             .build()?;
 
-            if let Ok(Some(monitor)) = overlay.primary_monitor() {
-                let scale = monitor.scale_factor();
-                let screen_w = monitor.size().width as f64 / scale;
-                let screen_h = monitor.size().height as f64 / scale;
-                let width = (screen_w - 64.0).min(1200.0);
-                let height = 190.0;
-                let _ = overlay.set_size(tauri::LogicalSize::new(width, height));
-                let _ = overlay.set_position(tauri::LogicalPosition::new(
-                    (screen_w - width) / 2.0,
-                    screen_h - height - 70.0,
-                ));
+            let saved = {
+                let api = app.state::<Api>();
+                let s = api.inner.settings.lock().unwrap();
+                (s.overlay_x, s.overlay_y, s.overlay_w, s.overlay_h)
+            };
+            let monitor = overlay.primary_monitor().ok().flatten();
+            let mut restored = false;
+            if let (Some(x), Some(y), Some(w), Some(h)) = saved {
+                if w >= 160.0 && h >= 80.0 {
+                    let monitors = overlay.available_monitors().unwrap_or_default();
+                    let visible = monitors.is_empty()
+                        || monitors.iter().any(|m| {
+                            let mp = m.position();
+                            let ms = m.size();
+                            let ox = (mp.x + ms.width as i32).min(x as i32 + w as i32)
+                                - mp.x.max(x as i32);
+                            let oy = (mp.y + ms.height as i32).min(y as i32 + h as i32)
+                                - mp.y.max(y as i32);
+                            ox > 80 && oy > 50
+                        });
+                    if visible {
+                        let _ = overlay.set_size(tauri::PhysicalSize::new(w as u32, h as u32));
+                        let _ =
+                            overlay.set_position(tauri::PhysicalPosition::new(x as i32, y as i32));
+                        restored = true;
+                    }
+                }
+            }
+            if !restored {
+                if let Some(monitor) = monitor {
+                    let scale = monitor.scale_factor();
+                    let screen_w = monitor.size().width as f64 / scale;
+                    let screen_h = monitor.size().height as f64 / scale;
+                    let width = (screen_w - 64.0).min(1200.0);
+                    let height = 280.0;
+                    let _ = overlay.set_size(tauri::LogicalSize::new(width, height));
+                    let _ = overlay.set_position(tauri::LogicalPosition::new(
+                        (screen_w - width) / 2.0,
+                        screen_h - height - 70.0,
+                    ));
+                }
             }
             let _ = overlay.set_ignore_cursor_events(true);
 
             let handle = app.handle().clone();
             if let Some(main) = app.get_webview_window("main") {
+                let _ = main.unminimize();
+                let _ = main.show();
+                let _ = main.set_focus();
                 let handle = handle.clone();
                 main.on_window_event(move |event| {
                     if let tauri::WindowEvent::CloseRequested { .. } = event {
                         let api = handle.state::<Api>();
+                        save_overlay_geometry(&handle, &api.inner);
                         stop_inner(&api.inner);
                         handle.exit(0);
                     }
