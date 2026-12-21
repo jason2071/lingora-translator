@@ -1,6 +1,6 @@
 # Lingora — โหมด Local (ฟรี) สำหรับ Windows 11 + RTX 4070
 
-> สถานะ: **implemented** (v0.1.3-dev) — โหมด Local เพิ่มไว้ข้าง Soniox เดิม
+> สถานะ: **implemented** (v0.2.0) — โหมด Local เพิ่มไว้ข้าง Soniox เดิม; installer แนบ `sherpa-onnx-c-api.dll`, `sherpa-onnx-cxx-api.dll`, `onnxruntime.dll`, `onnxruntime_providers_shared.dll` ไว้ข้าง exe (`bundle.resources`)
 > หมายเหตุตอนทำจริง: เปลี่ยน VAD จาก crate `silero`/`ort` มาใช้ `sherpa-onnx::VoiceActivityDetector` (Silero VAD model เดิมฝังใน `src-tauri/models/silero_vad.onnx`) เพราะ ONNX Runtime ของ `sherpa-onnx` ชนกับ `ort` (คนละ API version — System32/onnxruntime.dll 1.17.1 ด้วย); ตอนนี้ใช้ ONNX Runtime เดียวกันทั้ง VAD/ASR/Speaker
 > โมเดล: SenseVoiceSmall int8 (~239MB, HuggingFace), CAM++ speaker embedding (~28MB, GitHub sherpa-onnx) ดาวน์โหลดผ่านปุ่มในหน้าตั้งค่า; แปลผ่าน LM Studio `http://127.0.0.1:1235/v1` (auto) ด้วย `google/gemma-4-e4b` (`reasoning_effort: "none"`) — Qwen2.5-7B-Instruct มักหลุดภาษาจีน/แปลไม่ครบ จึงเปลี่ยนค่าเริ่มต้น (settings เดิมที่ยังเป็น qwen จะ migrate อัตโนมัติ); ทุกคำแปลตรวจว่าต้องเป็นไทยและไม่มีอักษร CJK/Kana/Hangul ไม่งั้นลองใหม่สูงสุด 3 ครั้ง
 > ทดสอบ: fixture TTS wav ผ่าน ASR→Speaker→LM Studio แปลไทยได้จริง (env-gated test); เส้นทาง VAD แยก unit test; ยังไม่ได้วัดกับไลฟ์จริง/เสียงหลายคนจริง

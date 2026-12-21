@@ -34,7 +34,7 @@ make installer         # NSIS setup + .sig (updater artifact)
 make manifest          # เขียน latest.json สำหรับ Tauri Updater
 ```
 
-ผลลัพธ์ (มี WebView2 + DirectML.dll แนบในตัว):
+ผลลัพธ์ (มี WebView2 + DLL ของ sherpa-onnx/ONNX Runtime แนบในตัว):
 - `src-tauri/target/release/bundle/nsis/Lingora_<version>_x64-setup.exe`
 - `src-tauri/target/release/bundle/nsis/Lingora_<version>_x64-setup.exe.sig`
 - `src-tauri/target/release/bundle/latest.json`
