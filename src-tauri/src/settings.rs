@@ -7,10 +7,15 @@ use std::time::{SystemTime, UNIX_EPOCH};
 #[serde(default)]
 pub struct Settings {
     pub audio_source: String,
+    pub engine: String,
+    pub local_base_url: String,
+    pub local_model: String,
+    pub local_diarize: bool,
     pub target_language: String,
     pub language_hints: Vec<String>,
     pub font_size: u32,
     pub overlay_opacity: f32,
+    pub agent_font_size: u32,
     pub openrouter_model: String,
 }
 
@@ -18,10 +23,15 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             audio_source: "system".into(),
+            engine: "soniox".into(),
+            local_base_url: "http://127.0.0.1:1235/v1".into(),
+            local_model: "google/gemma-4-e4b".into(),
+            local_diarize: true,
             target_language: "th".into(),
             language_hints: vec!["zh".into(), "en".into()],
             font_size: 30,
             overlay_opacity: 0.9,
+            agent_font_size: 14,
             openrouter_model: "google/gemini-3.1-flash-lite".into(),
         }
     }
@@ -90,6 +100,10 @@ pub fn load_settings() -> Settings {
     {
         data.openrouter_model = Settings::default().openrouter_model;
     }
+    // Qwen2.5-7B often leaks Chinese into Thai subtitles; Gemma 4 E4B (reasoning off) is the new default.
+    if data.local_model.trim().is_empty() || data.local_model == "qwen2.5-7b-instruct" {
+        data.local_model = Settings::default().local_model;
+    }
     data
 }
 
@@ -97,6 +111,18 @@ pub fn save_settings(settings: &Settings) {
     let path = app_dir().join("settings.json");
     if let Ok(text) = serde_json::to_string_pretty(settings) {
         let _ = fs::write(path, text);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_agent_font_uses_default_14() {
+        let old: Settings = serde_json::from_str(r#"{"font_size":34}"#).unwrap();
+        assert_eq!(old.font_size, 34);
+        assert_eq!(old.agent_font_size, 14);
     }
 }
 

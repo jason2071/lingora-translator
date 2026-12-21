@@ -1,5 +1,5 @@
 use futures_util::{SinkExt, StreamExt};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::time::Duration;
 use tokio::sync::{mpsc, watch};
@@ -24,7 +24,7 @@ pub enum StreamEvent {
     Text(Vec<Line>),
 }
 
-#[derive(Clone, Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Line {
     pub speaker: String,
     pub ts: u64,
@@ -46,8 +46,8 @@ pub struct Tokens {
     translation_target: Option<usize>,
 }
 
-const MAX_LINE_ORIGINAL_CHARS: usize = 100;
-const MAX_LINE_TRANSLATION_CHARS: usize = 280;
+const MAX_LINE_ORIGINAL_CHARS: usize = 80;
+const MAX_LINE_TRANSLATION_CHARS: usize = 220;
 
 fn token_speaker(token: &Value) -> Option<String> {
     match token.get("speaker") {
@@ -249,6 +249,9 @@ async fn connect_and_run(
         "enable_language_identification": true,
         "enable_speaker_diarization": true,
         "enable_endpoint_detection": true,
+        "endpoint_latency_adjustment_level": 2,
+        "endpoint_sensitivity": 0.3,
+        "max_endpoint_delay_ms": 1200,
         "translation": { "type": "one_way", "target_language": cfg.target_language }
     });
     ws.send(Message::Text(start.to_string().into()))

@@ -81,27 +81,37 @@
       <span id="timer" class="timer"></span>
     </div>
     <div class="footer-actions">
-      <label class="source-pill" title="แหล่งเสียง">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4.7 6.5 8H3v8h3.5L11 19.3z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.2a9.5 9.5 0 0 1 0 13.6"/></svg>
-        <select id="source" aria-label="แหล่งเสียง">
-          <option value="system">เสียงระบบ</option>
-          <option value="mic">ไมโครโฟน</option>
-          <option value="both">เสียงระบบ + ไมโครโฟน</option>
-        </select>
-      </label>
-      <button id="overlayToggle" class="overlay-btn" title="ซับลอยตัวบนหน้าจอ (Overlay)" aria-label="ซับลอยตัว (Overlay)" aria-pressed="false">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="14" x="3" y="5" rx="2.5"/><path d="M7 15h4M15 15h2M7 11h2M13 11h4"/></svg>
-      </button>
-      <button id="action" class="round-primary" title="เริ่มแปล" aria-label="เริ่มแปล">
-        <svg class="i-play" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.2a.8.8 0 0 1 1.2-.7l10 6.8a.8.8 0 0 1 0 1.4l-10 6.8A.8.8 0 0 1 8 18.8z"/></svg>
-        <svg class="i-stop" width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>
-      </button>
-      <button id="aiToggle" class="overlay-btn" type="button" title="Agent — สรุป &amp; ถามจากที่แปลแล้ว" aria-label="Agent" aria-expanded="false">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z"/></svg>
-      </button>
-      <a class="footer-icon" href="settings.html" title="ตั้งค่า" aria-label="ตั้งค่า">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></svg>
-      </a>
+      <div class="footer-side footer-left">
+        <label class="source-pill" title="แหล่งเสียง">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4.7 6.5 8H3v8h3.5L11 19.3z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.2a9.5 9.5 0 0 1 0 13.6"/></svg>
+          <select id="source" aria-label="แหล่งเสียง">
+            <option value="system">เสียงระบบ</option>
+            <option value="mic">ไมโครโฟน</option>
+            <option value="both">เสียงระบบ + ไมโครโฟน</option>
+          </select>
+        </label>
+        <button id="overlayToggle" class="overlay-btn" title="ซับลอยตัวบนหน้าจอ (Overlay)" aria-label="ซับลอยตัว (Overlay)" aria-pressed="false">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="14" x="3" y="5" rx="2.5"/><path d="M7 15h4M15 15h2M7 11h2M13 11h4"/></svg>
+        </button>
+      </div>
+      <div class="footer-center">
+        <button id="action" class="round-primary" title="เริ่มแปล" aria-label="เริ่มแปล">
+          <svg class="i-play" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.2a.8.8 0 0 1 1.2-.7l10 6.8a.8.8 0 0 1 0 1.4l-10 6.8A.8.8 0 0 1 8 18.8z"/></svg>
+          <svg class="i-stop" width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>
+        </button>
+      </div>
+      <div class="footer-side footer-right">
+        <button id="aiToggle" class="overlay-btn" type="button" title="Agent — สรุป &amp; ถามจากที่แปลแล้ว" aria-label="Agent" aria-expanded="false">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z"/></svg>
+        </button>
+        <a class="footer-icon" href="settings.html" title="ตั้งค่า" aria-label="ตั้งค่า">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></svg>
+        </a>
+        <span class="footer-sep" aria-hidden="true"></span>
+        <button id="clearBtn" class="overlay-btn danger" type="button" title="ล้างข้อความและเริ่มเซสชันใหม่ (Clear)" aria-label="Clear">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+        </button>
+      </div>
     </div>
   </footer>
 
@@ -118,7 +128,7 @@
     <div id="aiChat" class="ai-chat">
       <div id="aiIntro" class="ai-intro">
         <p><b>Agent</b> ช่วยสรุปและตอบคำถามจากเนื้อหาที่แปลแล้วในเซสชันนี้<br>พิมพ์ถามได้เลยเหมือนแชท หรือกด <b>สรุปย้อนหลัง</b></p>
-        <p class="ai-note">ใช้คีย์ OpenRouter · ส่งข้อมูลเฉพาะตอนกดถาม · ไม่เก็บประวัติลงไฟล์</p>
+        <p class="ai-note">ใช้คีย์ OpenRouter · ส่งข้อมูลเฉพาะตอนกดถาม · บันทึกเซสชันในเครื่องจนกว่าจะกด Clear</p>
       </div>
     </div>
     <div class="ai-quick">
@@ -149,9 +159,9 @@ const aiIntroHtml = $('#aiChat').innerHTML;
 let aiHistory = [];
 let aiBusy = false;
 let aiGeneration = 0;
-let lastSessionStart = null;
+let lastSessionId = null;
 let agentSessionKey = null;
-const AGENT_KEY = 'lingora.agent';
+let agentLoadSeq = 0;
 const SCROLL_KEY = 'lingora.scroll';
 let pendingScroll = null;
 try {
@@ -167,18 +177,16 @@ function saveScroll() {
 }
 
 function saveAgent() {
-  if (!agentSessionKey) return;
-  try {
-    sessionStorage.setItem(AGENT_KEY, JSON.stringify({ session: agentSessionKey, history: aiHistory }));
-  } catch {}
+  return invoke('save_agent_chat', { history: aiHistory }).catch(() => {});
 }
 
-function restoreAgent(sessionKey) {
+async function restoreAgent(sessionKey) {
+  const seq = ++agentLoadSeq;
   try {
-    const saved = JSON.parse(sessionStorage.getItem(AGENT_KEY) || 'null');
-    if (!saved || saved.session !== sessionKey || !Array.isArray(saved.history)) return false;
-    const history = saved.history.filter(
-      (t) => (t.role === 'user' || t.role === 'assistant') && typeof t.content === 'string',
+    const saved = await invoke('get_agent_chat');
+    if (seq !== agentLoadSeq || agentSessionKey !== sessionKey) return false;
+    const history = (Array.isArray(saved) ? saved : []).filter(
+      (t) => (t.role === 'user' || t.role === 'assistant') && typeof t.content === 'string' && t.content.trim(),
     );
     if (!history.length) return false;
     aiHistory = history;
@@ -190,6 +198,7 @@ function restoreAgent(sessionKey) {
       el.textContent = turn.content;
       chat.appendChild(el);
     }
+    aiScroll();
     return true;
   } catch {
     return false;
@@ -213,13 +222,11 @@ function aiBubble(role, text) {
 }
 
 function resetAgent() {
-  // Each session has its own transcript + chat: drop history and ignore in-flight answers.
+  // Clear the Agent chat UI; backend history is cleared by clear_session.
   aiGeneration += 1;
+  agentLoadSeq += 1;
   aiHistory = [];
   aiBusy = false;
-  try {
-    sessionStorage.removeItem(AGENT_KEY);
-  } catch {}
   $('#aiSend').disabled = false;
   $('#aiSummarize').disabled = false;
   $('#aiChat').innerHTML = aiIntroHtml;
@@ -248,7 +255,7 @@ async function agentAsk(question) {
     pending.className = 'ai-msg assistant';
     pending.textContent = answer;
     aiHistory.push({ role: 'user', content: question }, { role: 'assistant', content: answer });
-    saveAgent();
+    await saveAgent();
   } catch (err) {
     if (generation !== aiGeneration) return;
     pending.className = 'ai-msg error';
@@ -275,7 +282,7 @@ async function agentSummarize() {
     pending.className = 'ai-msg assistant';
     pending.textContent = answer;
     aiHistory.push({ role: 'user', content: 'สรุปย้อนหลัง' }, { role: 'assistant', content: answer });
-    saveAgent();
+    await saveAgent();
   } catch (err) {
     if (generation !== aiGeneration) return;
     pending.className = 'ai-msg error';
@@ -310,8 +317,10 @@ function updateToLatest() {
 
 async function init() {
   const settings = await invoke('get_settings');
-  $('#warnKey').hidden = settings.has_soniox_key;
+  $('#warnKey').hidden = settings.has_soniox_key || settings.engine === 'local';
   $('#source').value = settings.audio_source || 'system';
+  const agentFont = Number(settings.agent_font_size) || 14;
+  aiPanel.style.setProperty('--ai-fs', `${agentFont}px`);
   poll();
   setInterval(poll, 300);
 }
@@ -340,34 +349,47 @@ function renderLines(lines) {
   const stick = nearBottom();
   $('#emptyLive').hidden = list.length > 0;
   const frag = document.createDocumentFragment();
+  // One card per consecutive same-speaker run; each line becomes a paragraph inside the card.
+  const groups = [];
   for (const l of list) {
-    const hasTr = (l.translation || '').trim().length > 0;
+    const last = groups[groups.length - 1];
+    if (last && last.speaker === (l.speaker || '')) {
+      last.items.push(l);
+    } else {
+      groups.push({ speaker: l.speaker || '', ts: l.ts, items: [l] });
+    }
+  }
+  for (const group of groups) {
     const turn = document.createElement('article');
-    turn.className = 'turn ' + speakerClass(l.speaker);
+    turn.className = 'turn ' + speakerClass(group.speaker);
     const head = document.createElement('div');
     head.className = 'turn-head';
     const dot = document.createElement('span');
     dot.className = 'spk-dot';
     const spk = document.createElement('span');
     spk.className = 'spk';
-    spk.textContent = l.speaker ? `Speaker ${l.speaker}` : 'Speaker';
+    spk.textContent = group.speaker ? `Speaker ${group.speaker}` : 'Speaker';
     const ts = document.createElement('span');
     ts.className = 'ts';
-    ts.textContent = fmtTime(l.ts);
+    ts.textContent = fmtTime(group.items[0].ts);
     head.append(dot, spk, ts);
-    const pair = document.createElement('div');
-    pair.className = 'pair';
-    if (hasTr) {
-      const orig = document.createElement('div');
-      orig.className = 'orig';
-      orig.textContent = l.original || '';
-      pair.append(orig);
+    turn.append(head);
+    for (const l of group.items) {
+      const hasTr = (l.translation || '').trim().length > 0;
+      const pair = document.createElement('div');
+      pair.className = 'pair';
+      if (hasTr) {
+        const orig = document.createElement('div');
+        orig.className = 'orig';
+        orig.textContent = l.original || '';
+        pair.append(orig);
+      }
+      const tr = document.createElement('div');
+      tr.className = 'tr' + (hasTr ? '' : ' source-only');
+      tr.textContent = hasTr ? l.translation : l.original;
+      pair.append(tr);
+      turn.append(pair);
     }
-    const tr = document.createElement('div');
-    tr.className = 'tr' + (hasTr ? '' : ' source-only');
-    tr.textContent = hasTr ? l.translation : l.original;
-    pair.append(tr);
-    turn.append(head, pair);
     frag.appendChild(turn);
   }
   $('#live').replaceChildren(frag);
@@ -403,20 +425,20 @@ async function poll() {
   $('#timer').textContent = running && s.session_started_at
     ? fmtTimer(Date.now() - s.session_started_at)
     : '';
-  const msg = (s.status === 'error' || s.status === 'reconnecting') && s.message ? s.message : '';
+  const msg = s.status !== 'idle' && s.message ? s.message : '';
   $('#message').hidden = !msg;
   $('#message').textContent = msg;
   $('#overlayToggle').classList.toggle('on', overlayOn);
   $('#overlayToggle').setAttribute('aria-pressed', String(overlayOn));
-  const startedAt = s.session_started_at || null;
-  if (startedAt && startedAt !== lastSessionStart) {
-    if (lastSessionStart !== null) resetAgent();
-    lastSessionStart = startedAt;
-    agentSessionKey = startedAt;
-    restoreAgent(startedAt);
-  } else if (startedAt && agentSessionKey !== startedAt) {
-    agentSessionKey = startedAt;
-    restoreAgent(startedAt);
+  const sessionId = s.session_id || null;
+  if (sessionId && sessionId !== lastSessionId) {
+    if (lastSessionId !== null) resetAgent();
+    lastSessionId = sessionId;
+    agentSessionKey = sessionId;
+    restoreAgent(sessionId);
+  } else if (sessionId && agentSessionKey !== sessionId) {
+    agentSessionKey = sessionId;
+    restoreAgent(sessionId);
   }
   renderLines(s.lines);
 }
@@ -426,7 +448,6 @@ $('#action').addEventListener('click', async () => {
   btn.disabled = true;
   try {
     if (status === 'idle') {
-      resetAgent();
       await invoke('start_stream');
     } else {
       await invoke('stop_stream');
@@ -467,6 +488,21 @@ $('#toLatest').addEventListener('click', () => {
 $('#aiToggle').addEventListener('click', () => toggleAgent());
 $('#aiClose').addEventListener('click', () => toggleAgent(false));
 $('#aiSummarize').addEventListener('click', agentSummarize);
+$('#clearBtn').addEventListener('click', async () => {
+  if (!window.confirm('ล้างข้อความทั้งหมดและเริ่มเซสชันใหม่?')) return;
+  try {
+    await invoke('clear_session');
+  } catch {}
+  resetAgent();
+  linesKey = '';
+  visibleCount = 0;
+  pendingScroll = null;
+  try {
+    sessionStorage.removeItem(SCROLL_KEY);
+  } catch {}
+  scroll.scrollTop = 0;
+  await poll();
+});
 $('#aiForm').addEventListener('submit', (event) => {
   event.preventDefault();
   const input = $('#aiInput');

@@ -1,12 +1,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod audio;
+mod local;
 mod settings;
 mod soniox;
 mod vad;
 
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{Manager, State, WebviewUrl, WebviewWindowBuilder};
@@ -17,6 +19,8 @@ struct Live {
     lines: Vec<soniox::Line>,
     overlay_on: bool,
     started_at: Option<u64>,
+    session_id: u64,
+    agent: Vec<ChatTurn>,
 }
 
 struct Running {
@@ -29,6 +33,68 @@ struct Inner {
     settings: Mutex<settings::Settings>,
     live: Mutex<Live>,
     running: Mutex<Option<Running>>,
+    local_dl: Mutex<local::DownloadState>,
+    session_seq: AtomicU64,
+    session_file: Option<PathBuf>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+struct ChatTurn {
+    role: String,
+    content: String,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct SavedSession {
+    #[serde(default)]
+    session_id: u64,
+    #[serde(default)]
+    started_at: Option<u64>,
+    #[serde(default)]
+    lines: Vec<soniox::Line>,
+    #[serde(default)]
+    agent: Vec<ChatTurn>,
+}
+
+fn load_session(path: &Option<PathBuf>) -> SavedSession {
+    let Some(path) = path else {
+        return SavedSession::default();
+    };
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return SavedSession::default();
+    };
+    serde_json::from_str(&text).unwrap_or_default()
+}
+
+pub(crate) fn persist_session(inner: &Inner) {
+    let Some(path) = &inner.session_file else {
+        return;
+    };
+    let session = {
+        let live = inner.live.lock().unwrap();
+        if live.session_id == 0 {
+            return;
+        }
+        SavedSession {
+            session_id: live.session_id,
+            started_at: live.started_at,
+            lines: live.lines.clone(),
+            agent: live.agent.clone(),
+        }
+    };
+    let Ok(text) = serde_json::to_string(&session) else {
+        return;
+    };
+    let tmp = path.with_extension("json.tmp");
+    if std::fs::write(&tmp, text).is_ok() {
+        let _ = std::fs::rename(&tmp, path);
+    }
+}
+
+fn delete_session_file(inner: &Inner) {
+    if let Some(path) = &inner.session_file {
+        let _ = std::fs::remove_file(path);
+    }
 }
 
 #[derive(Clone)]
@@ -38,17 +104,24 @@ struct Api {
 
 impl Api {
     fn new() -> Self {
+        let session_file = Some(settings::app_dir().join("session.json"));
+        let saved = load_session(&session_file);
         Self {
             inner: Arc::new(Inner {
                 settings: Mutex::new(settings::load_settings()),
                 live: Mutex::new(Live {
                     status: "idle".into(),
                     message: String::new(),
-                    lines: Vec::new(),
+                    lines: saved.lines,
                     overlay_on: false,
-                    started_at: None,
+                    started_at: saved.started_at,
+                    session_id: saved.session_id,
+                    agent: saved.agent,
                 }),
                 running: Mutex::new(None),
+                local_dl: Mutex::new(local::DownloadState::default()),
+                session_seq: AtomicU64::new(saved.session_id),
+                session_file,
             }),
         }
     }
@@ -61,6 +134,7 @@ struct StateView {
     lines: Vec<soniox::Line>,
     overlay_on: bool,
     session_started_at: Option<u64>,
+    session_id: u64,
     font_size: u32,
     overlay_opacity: f32,
 }
@@ -69,10 +143,15 @@ struct StateView {
 struct SettingsView {
     font_size: u32,
     overlay_opacity: f32,
+    agent_font_size: u32,
     openrouter_model: String,
     target_language: String,
     language_hints: Vec<String>,
     audio_source: String,
+    engine: String,
+    local_base_url: String,
+    local_model: String,
+    local_diarize: bool,
     version: String,
     has_soniox_key: bool,
     has_openrouter_key: bool,
@@ -83,9 +162,44 @@ struct SettingsView {
 struct SettingsPatch {
     font_size: Option<u32>,
     overlay_opacity: Option<f32>,
+    agent_font_size: Option<u32>,
     openrouter_model: Option<String>,
     target_language: Option<String>,
     audio_source: Option<String>,
+    engine: Option<String>,
+    local_base_url: Option<String>,
+    local_model: Option<String>,
+    local_diarize: Option<bool>,
+}
+
+#[cfg(test)]
+pub(crate) fn ensure_test_dlls() {
+    use std::sync::Once;
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        let Ok(exe) = std::env::current_exe() else {
+            return;
+        };
+        let Some(dir) = exe.parent() else {
+            return;
+        };
+        let Some(profile) = dir.parent() else {
+            return;
+        };
+        for name in [
+            "onnxruntime.dll",
+            "onnxruntime_providers_shared.dll",
+            "sherpa-onnx-c-api.dll",
+            "sherpa-onnx-cxx-api.dll",
+            "DirectML.dll",
+        ] {
+            let src = profile.join(name);
+            let dst = dir.join(name);
+            if src.is_file() && !dst.is_file() {
+                let _ = std::fs::copy(&src, &dst);
+            }
+        }
+    });
 }
 
 fn has_env(name: &str) -> bool {
@@ -97,10 +211,15 @@ fn settings_view(inner: &Inner) -> SettingsView {
     SettingsView {
         font_size: s.font_size,
         overlay_opacity: s.overlay_opacity,
+        agent_font_size: s.agent_font_size,
         openrouter_model: s.openrouter_model.clone(),
         target_language: s.target_language.clone(),
         language_hints: s.language_hints.clone(),
         audio_source: s.audio_source.clone(),
+        engine: s.engine.clone(),
+        local_base_url: s.local_base_url.clone(),
+        local_model: s.local_model.clone(),
+        local_diarize: s.local_diarize,
         version: env!("CARGO_PKG_VERSION").to_string(),
         has_soniox_key: has_env("SONIOX_API_KEY"),
         has_openrouter_key: has_env("OPENROUTER_API_KEY"),
@@ -112,17 +231,32 @@ fn settings_view(inner: &Inner) -> SettingsView {
 fn get_state(api: State<Api>) -> StateView {
     let live = api.inner.live.lock().unwrap();
     let s = api.inner.settings.lock().unwrap();
-    let skip = live.lines.len().saturating_sub(400);
-    let lines = live.lines.iter().skip(skip).cloned().collect();
+    let lines = live.lines.clone();
     StateView {
         status: live.status.clone(),
         message: live.message.clone(),
         lines,
         overlay_on: live.overlay_on,
         session_started_at: live.started_at,
+        session_id: live.session_id,
         font_size: s.font_size,
         overlay_opacity: s.overlay_opacity,
     }
+}
+
+#[tauri::command]
+fn get_agent_chat(api: State<Api>) -> Vec<ChatTurn> {
+    api.inner.live.lock().unwrap().agent.clone()
+}
+
+#[tauri::command]
+fn save_agent_chat(api: State<Api>, history: Vec<ChatTurn>) {
+    let history: Vec<ChatTurn> = history
+        .into_iter()
+        .filter(|t| matches!(t.role.as_str(), "user" | "assistant") && !t.content.trim().is_empty())
+        .collect();
+    api.inner.live.lock().unwrap().agent = history;
+    persist_session(&api.inner);
 }
 
 #[tauri::command]
@@ -136,6 +270,29 @@ fn get_settings(api: State<Api>) -> SettingsView {
 }
 
 #[tauri::command]
+fn get_local_status(api: State<Api>) -> local::LocalStatus {
+    local::status(&api.inner)
+}
+
+#[tauri::command]
+async fn download_local_models(api: State<'_, Api>) -> Result<(), String> {
+    let inner = api.inner.clone();
+    local::download_models(inner).await;
+    Ok(())
+}
+
+#[tauri::command]
+async fn check_lmstudio(
+    api: State<'_, Api>,
+    base_url: Option<String>,
+) -> Result<Vec<String>, String> {
+    let url = base_url
+        .filter(|u| !u.trim().is_empty())
+        .unwrap_or_else(|| api.inner.settings.lock().unwrap().local_base_url.clone());
+    local::list_models(&url).await
+}
+
+#[tauri::command]
 fn save_settings(api: State<Api>, patch: SettingsPatch) -> SettingsView {
     let mut s = api.inner.settings.lock().unwrap();
     if let Some(v) = patch.font_size {
@@ -143,6 +300,9 @@ fn save_settings(api: State<Api>, patch: SettingsPatch) -> SettingsView {
     }
     if let Some(v) = patch.overlay_opacity {
         s.overlay_opacity = v.clamp(0.5, 0.98);
+    }
+    if let Some(v) = patch.agent_font_size {
+        s.agent_font_size = v.clamp(12, 24);
     }
     if let Some(v) = patch.openrouter_model {
         let v = v.trim();
@@ -160,6 +320,23 @@ fn save_settings(api: State<Api>, patch: SettingsPatch) -> SettingsView {
             s.audio_source = v;
         }
     }
+    if let Some(v) = patch.engine {
+        if matches!(v.as_str(), "soniox" | "local") {
+            s.engine = v;
+        }
+    }
+    if let Some(v) = patch.local_base_url {
+        s.local_base_url = local::normalize_base_url(&v);
+    }
+    if let Some(v) = patch.local_model {
+        let v = v.trim();
+        if !v.is_empty() {
+            s.local_model = v.to_string();
+        }
+    }
+    if let Some(v) = patch.local_diarize {
+        s.local_diarize = v;
+    }
     settings::save_settings(&s);
     drop(s);
     settings_view(&api.inner)
@@ -171,22 +348,35 @@ async fn start_stream(api: State<'_, Api>) -> Result<(), String> {
     if inner.running.lock().unwrap().is_some() {
         return Ok(());
     }
-    let api_key = std::env::var("SONIOX_API_KEY")
-        .unwrap_or_default()
-        .trim()
-        .to_string();
-    if api_key.is_empty() {
-        return Err("ยังไม่ได้ใส่คีย์ Soniox — ไปที่ ตั้งค่า → Soniox เพื่อกรอกคีย์".into());
-    }
-    let (hints, target, source_mode) = {
+    let (api_key, hints, target, source_mode, engine, local_base_url, local_model, local_diarize) = {
         let s = inner.settings.lock().unwrap();
         let mode = match s.audio_source.as_str() {
             "mic" => "mic",
             "both" => "both",
             _ => "system",
         };
-        (s.language_hints.clone(), s.target_language.clone(), mode)
+        (
+            std::env::var("SONIOX_API_KEY").unwrap_or_default().trim().to_string(),
+            s.language_hints.clone(),
+            s.target_language.clone(),
+            mode,
+            s.engine.clone(),
+            s.local_base_url.clone(),
+            s.local_model.clone(),
+            s.local_diarize,
+        )
     };
+    if engine == "local" {
+        if !local::asr_ready() {
+            return Err("ยังไม่ได้โหลดโมเดล Local — ไปที่ ตั้งค่า → Local (ฟรี) แล้วกดโหลดโมเดล".into());
+        }
+        let base = local::normalize_base_url(&local_base_url);
+        local::list_models(&base)
+            .await
+            .map_err(|e| format!("{e} — เปิด LM Studio server ที่ {base} ก่อน"))?;
+    } else if api_key.is_empty() {
+        return Err("ยังไม่ได้ใส่คีย์ Soniox — ไปที่ ตั้งค่า → Soniox เพื่อกรอกคีย์".into());
+    }
     tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
         match source_mode {
             "mic" => {
@@ -205,13 +395,25 @@ async fn start_stream(api: State<'_, Api>) -> Result<(), String> {
     .await
     .map_err(|e| e.to_string())??;
 
-    {
+    let session_seq = {
         let mut live = inner.live.lock().unwrap();
-        live.status = "connecting".into();
-        live.message.clear();
-        live.lines.clear();
+        // Keep the transcript across stop/start; a session only changes via the Clear button.
+        let session_seq = if live.session_id == 0 {
+            inner.session_seq.fetch_add(1, Ordering::SeqCst) + 1
+        } else {
+            live.session_id
+        };
+        live.session_id = session_seq;
         live.started_at = Some(settings::now_ms());
-    }
+        live.status = "connecting".into();
+        live.message = if engine == "local" {
+            "กำลังโหลดโมเดล ASR…".into()
+        } else {
+            String::new()
+        };
+        session_seq
+    };
+    persist_session(&inner);
 
     let stop_flag = Arc::new(AtomicBool::new(false));
     let (stop_tx, stop_rx) = tokio::sync::watch::channel(false);
@@ -278,49 +480,69 @@ async fn start_stream(api: State<'_, Api>) -> Result<(), String> {
     }
     threads.push(vad::spawn_gate(raw_rx, gated_tx, stop_flag.clone()));
 
-    let callback_flag = stop_flag.clone();
-    let callback_inner = inner.clone();
-    let config = soniox::StreamConfig {
-        api_key,
-        target_language: target,
-        language_hints: hints,
-    };
-    tauri::async_runtime::spawn(soniox::run_stream(
-        config,
-        frame_rx,
-        stop_rx,
-        move |event| {
-            if callback_flag.load(Ordering::Relaxed) {
-                return;
-            }
-            match event {
-                soniox::StreamEvent::Live => {
-                    let mut live = callback_inner.live.lock().unwrap();
-                    if live.status != "error" {
-                        live.status = "live".into();
-                        live.message.clear();
+    if engine == "local" {
+        let cfg = local::LocalConfig {
+            base_url: local::normalize_base_url(&local_base_url),
+            model: local_model.clone(),
+            diarize: local_diarize,
+        };
+        local::start(
+            inner.clone(),
+            frame_rx,
+            stop_flag.clone(),
+            cfg,
+            session_seq,
+        )?;
+    } else {
+        let callback_flag = stop_flag.clone();
+        let callback_inner = inner.clone();
+        let config = soniox::StreamConfig {
+            api_key,
+            target_language: target,
+            language_hints: hints,
+        };
+        tauri::async_runtime::spawn(soniox::run_stream(
+            config,
+            frame_rx,
+            stop_rx,
+            move |event| {
+                if callback_flag.load(Ordering::Relaxed) {
+                    return;
+                }
+                match event {
+                    soniox::StreamEvent::Live => {
+                        let mut live = callback_inner.live.lock().unwrap();
+                        if live.status != "error" {
+                            live.status = "live".into();
+                            live.message.clear();
+                        }
+                    }
+                    soniox::StreamEvent::Reconnecting(message) => {
+                        let mut live = callback_inner.live.lock().unwrap();
+                        if live.status != "error" {
+                            live.status = "reconnecting".into();
+                            live.message = message;
+                        }
+                    }
+                    soniox::StreamEvent::Stopped => {
+                        let mut live = callback_inner.live.lock().unwrap();
+                        if matches!(live.status.as_str(), "live" | "reconnecting" | "connecting") {
+                            live.status = "idle".into();
+                            live.message.clear();
+                        }
+                    }
+                    soniox::StreamEvent::Text(lines) => {
+                        let mut live = callback_inner.live.lock().unwrap();
+                        if live.session_id == session_seq {
+                            live.lines = lines;
+                        }
+                        drop(live);
+                        persist_session(&callback_inner);
                     }
                 }
-                soniox::StreamEvent::Reconnecting(message) => {
-                    let mut live = callback_inner.live.lock().unwrap();
-                    if live.status != "error" {
-                        live.status = "reconnecting".into();
-                        live.message = message;
-                    }
-                }
-                soniox::StreamEvent::Stopped => {
-                    let mut live = callback_inner.live.lock().unwrap();
-                    if matches!(live.status.as_str(), "live" | "reconnecting" | "connecting") {
-                        live.status = "idle".into();
-                        live.message.clear();
-                    }
-                }
-                soniox::StreamEvent::Text(lines) => {
-                    callback_inner.live.lock().unwrap().lines = lines;
-                }
-            }
-        },
-    ));
+            },
+        ));
+    }
 
     *inner.running.lock().unwrap() = Some(Running {
         stop_flag,
@@ -344,11 +566,29 @@ fn stop_inner(inner: &Inner) {
     live.message.clear();
     // Keep the final transcript + started_at (session id) on screen after stopping;
     // they are replaced when the next session starts.
+    drop(live);
+    persist_session(inner);
 }
 
 #[tauri::command]
 fn stop_stream(api: State<Api>) {
     stop_inner(&api.inner);
+}
+
+#[tauri::command]
+fn clear_session(api: State<Api>) {
+    stop_inner(&api.inner);
+    let next_session = api.inner.session_seq.fetch_add(1, Ordering::SeqCst) + 1;
+    {
+        let mut live = api.inner.live.lock().unwrap();
+        live.lines.clear();
+        live.agent.clear();
+        live.status = "idle".into();
+        live.message.clear();
+        live.started_at = None;
+        live.session_id = next_session;
+    }
+    delete_session_file(&api.inner);
 }
 
 #[derive(Serialize)]
@@ -445,13 +685,7 @@ fn save_keys(soniox: Option<String>, openrouter: Option<String>) -> Result<KeysV
     Ok(keys_view())
 }
 
-#[derive(Deserialize)]
-struct ChatTurn {
-    role: String,
-    content: String,
-}
-
-const MAX_TRANSCRIPT_CHARS: usize = 40_000;
+const MAX_TRANSCRIPT_CHARS: usize = 160_000;
 
 fn format_transcript(lines: &[soniox::Line]) -> String {
     let first_ts = lines.iter().map(|l| l.ts).filter(|t| *t > 0).min().unwrap_or(0);
@@ -551,12 +785,12 @@ async fn summarize_session(api: State<'_, Api>) -> Result<String, String> {
         {
             "role": "system",
             "content": format!(
-                "คุณเป็นผู้ช่วยที่กำลังดูไลฟ์อยู่กับผู้ใช้ สรุปจากบทถ่ายทอด/คำแปลภาษาไทยด้านล่างเท่านั้น\nสไตล์: เป็นกันเอง กระชับ เหมือนผู้ช่วยเล่าให้เพื่อนฟัง ไม่เป็นทางการ\nรูปแบบ: หัวข้อย่อยสั้น ๆ 3-6 ข้อ แต่ละข้อ 1 บรรทัด เก็บเฉพาะประเด็นสำคัญ (ชื่อ/ตัวเลขสำคัญใส่ไว้)\nห้ามเกริ่นนำหรือลงท้ายฟุ่มเฟือย ห้ามแต่งข้อมูลที่ไม่มีในบท ถ้าข้อมูลน้อยให้สรุปสั้นตามจริง\n\nบทถ่ายทอด:\n{transcript}"
+                "คุณเป็นผู้ช่วยที่กำลังดูไลฟ์อยู่กับผู้ใช้ สรุปจากบทถ่ายทอด/คำแปลภาษาไทยด้านล่างเท่านั้น\nสไตล์: เป็นกันเอง กระชับ เหมือนผู้ช่วยเล่าให้เพื่อนฟัง ไม่เป็นทางการ\nรูปแบบ: สรุปให้ครอบคลุมทุกประเด็นสำคัญเรียงตามลำดับเวลา ใช้หัวข้อย่อยสั้น ๆ ได้ตามความจำเป็น (ไม่จำกัดจำนวนข้อ) เก็บชื่อเฉพาะ ตัวเลข ข้อสรุป และรายละเอียดสำคัญไว้ ห้ามตัดเนื้อหาเพียงเพื่อให้สั้น\nห้ามเกริ่นนำหรือลงท้ายฟุ่มเฟือย ห้ามแต่งข้อมูลที่ไม่มีในบท ถ้าข้อมูลน้อยให้สรุปสั้นตามจริง\n\nบทถ่ายทอด:\n{transcript}"
             )
         },
         { "role": "user", "content": "สรุปย้อนหลังให้หน่อย" }
     ]);
-    openrouter_chat(model, messages, 450).await
+    openrouter_chat(model, messages, 1200).await
 }
 
 #[tauri::command]
@@ -648,6 +882,7 @@ fn main() {
             save_settings,
             start_stream,
             stop_stream,
+            clear_session,
             set_overlay,
             fetch_openrouter_models,
             get_keys,
@@ -658,7 +893,12 @@ fn main() {
             check_update,
             install_update,
             summarize_session,
-            ask_session
+            ask_session,
+            get_agent_chat,
+            save_agent_chat,
+            get_local_status,
+            download_local_models,
+            check_lmstudio
         ])
         .setup(|app| {
             let overlay = WebviewWindowBuilder::new(

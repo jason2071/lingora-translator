@@ -1,22 +1,37 @@
-use silero::{SampleRate, Session, StreamState};
+use sherpa_onnx::{SileroVadModelConfig, VadModelConfig, VoiceActivityDetector};
 use std::collections::VecDeque;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 
-const MODEL_CHUNK: usize = 512; // 32 ms at 16 kHz
-const CHUNK_BYTES: usize = MODEL_CHUNK * 2;
+const SAMPLE_RATE: usize = 16_000;
+const WINDOW: usize = 512; // 32 ms at 16 kHz
+const WINDOW_BYTES: usize = WINDOW * 2;
 const PRE_ROLL_CHUNKS: usize = 2; // 64 ms kept before speech starts
-const ON_THRESHOLD: f32 = 0.4;
-const OFF_THRESHOLD: f32 = 0.2;
 const HANGOVER: Duration = Duration::from_millis(450);
 
-/// Silero-VAD gate: only lets speech (plus a short pre-roll/hangover) through;
+// Silero VAD ONNX model (bundled, ~2.3 MB); also used by sherpa-onnx for ASR VAD.
+const VAD_MODEL: &[u8] = include_bytes!("../models/silero_vad.onnx");
+
+fn vad_model_path() -> Option<PathBuf> {
+    let dir = crate::settings::app_dir().join("models").join("local");
+    let _ = std::fs::create_dir_all(&dir);
+    let path = dir.join("silero_vad.onnx");
+    let current_ok = std::fs::metadata(&path)
+        .map(|m| m.len() as usize == VAD_MODEL.len())
+        .unwrap_or(false);
+    if !current_ok && std::fs::write(&path, VAD_MODEL).is_err() {
+        return None;
+    }
+    Some(path)
+}
+
+/// Silero VAD gate: only lets speech (plus a short pre-roll/hangover) through;
 /// music/silence gets replaced with zeros of the same length.
-pub struct Gate {
-    session: Session,
-    stream: StreamState,
+struct Gate {
+    vad: VoiceActivityDetector,
     pending: Vec<u8>,
     pre_roll: VecDeque<Vec<u8>>,
     open: bool,
@@ -24,29 +39,45 @@ pub struct Gate {
 }
 
 impl Gate {
-    pub fn new() -> Result<Self, String> {
-        let session = Session::bundled().map_err(|e| e.to_string())?;
+    fn new() -> Result<Self, String> {
+        #[cfg(test)]
+        crate::ensure_test_dlls();
+        let model = vad_model_path().ok_or_else(|| "เขียนโมเดล VAD ไม่สำเร็จ".to_string())?;
+        let mut config = VadModelConfig::default();
+        config.silero_vad = SileroVadModelConfig {
+            model: Some(model.to_string_lossy().to_string()),
+            threshold: 0.4,
+            min_silence_duration: 0.25,
+            min_speech_duration: 0.15,
+            window_size: WINDOW as i32,
+            max_speech_duration: 30.0,
+        };
+        config.sample_rate = SAMPLE_RATE as i32;
+        config.num_threads = 1;
+        config.provider = Some("cpu".to_string());
+        config.debug = false;
+        let vad = VoiceActivityDetector::create(&config, 30.0)
+            .ok_or_else(|| "สร้าง VAD ไม่สำเร็จ".to_string())?;
         Ok(Self {
-            session,
-            stream: StreamState::new(SampleRate::Rate16k),
-            pending: Vec::with_capacity(CHUNK_BYTES),
+            vad,
+            pending: Vec::with_capacity(WINDOW_BYTES),
             pre_roll: VecDeque::with_capacity(PRE_ROLL_CHUNKS),
             open: false,
             last_speech: Instant::now(),
         })
     }
 
-    pub fn push(&mut self, pcm: &[u8], now: Instant) -> Vec<Vec<u8>> {
+    fn push(&mut self, pcm: &[u8], now: Instant) -> Vec<Vec<u8>> {
         self.pending.extend_from_slice(pcm);
         let mut out = Vec::new();
-        while self.pending.len() >= CHUNK_BYTES {
-            let chunk: Vec<u8> = self.pending.drain(..CHUNK_BYTES).collect();
-            let mut samples = [0f32; MODEL_CHUNK];
+        while self.pending.len() >= WINDOW_BYTES {
+            let chunk: Vec<u8> = self.pending.drain(..WINDOW_BYTES).collect();
+            let mut samples = [0f32; WINDOW];
             for (i, sample) in samples.iter_mut().enumerate() {
                 *sample = i16::from_le_bytes([chunk[i * 2], chunk[i * 2 + 1]]) as f32 / 32768.0;
             }
-            let prob = self.session.infer_chunk(&mut self.stream, &samples).unwrap_or(0.0);
-            let speaking = prob >= ON_THRESHOLD || (self.open && prob >= OFF_THRESHOLD);
+            self.vad.accept_waveform(&samples);
+            let speaking = self.vad.detected();
             if speaking {
                 self.last_speech = now;
             }
@@ -69,7 +100,7 @@ impl Gate {
                     self.pre_roll.pop_front();
                 }
                 self.pre_roll.push_back(chunk);
-                out.push(vec![0u8; CHUNK_BYTES]);
+                out.push(vec![0u8; WINDOW_BYTES]);
             }
         }
         out
@@ -123,6 +154,27 @@ mod tests {
     }
 
     #[test]
+    fn silence_and_noise_are_replaced_with_zeros() {
+        let mut gate = Gate::new().expect("bundled silero model");
+        let now = Instant::now();
+        let silence = vec![0u8; 16_000]; // 0.5 s of s16
+        let mut noise = Vec::with_capacity(16_000);
+        let mut seed: u32 = 0x1234_5678;
+        for _ in 0..16_000 / 2 {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            let sample = ((seed >> 16) as i16) / 4;
+            noise.extend_from_slice(&sample.to_le_bytes());
+        }
+        let mut out = gate.push(&silence, now);
+        out.extend(gate.push(&noise, now + Duration::from_millis(500)));
+        assert!(!out.is_empty());
+        assert!(
+            out.iter().all(|chunk| rms(chunk) == 0.0),
+            "non-speech should be gated to silence"
+        );
+    }
+
+    #[test]
     fn speech_passes_through_when_fixture_available() {
         let Ok(path) = std::env::var("LINGORA_VAD_TEST_WAV") else {
             return;
@@ -137,29 +189,10 @@ mod tests {
         let mut gate = Gate::new().expect("bundled silero model");
         let start = Instant::now();
         let mut chunks = Vec::new();
-        for (i, piece) in pcm.chunks(640).enumerate() {
-            chunks.extend(gate.push(piece, start + Duration::from_millis(20 * i as u64)));
+        for (i, piece) in pcm.chunks(1024).enumerate() {
+            chunks.extend(gate.push(piece, start + Duration::from_millis(32 * i as u64)));
         }
         let loud = chunks.iter().filter(|chunk| rms(chunk) > 100.0).count();
         assert!(loud > 5, "expected speech chunks to pass, got {loud}");
-    }
-
-    #[test]
-    fn silence_and_noise_are_replaced_with_zeros() {
-        let mut gate = Gate::new().expect("bundled silero model");
-        let now = Instant::now();
-        // 0.5 s of digital silence then 0.5 s of white noise: neither is speech.
-        let silence = vec![0u8; 16000]; // 0.5 s of s16
-        let mut noise = Vec::with_capacity(16000);
-        let mut seed: u32 = 0x1234_5678;
-        for _ in 0..16000 / 2 {
-            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
-            let sample = ((seed >> 16) as i16) / 4;
-            noise.extend_from_slice(&sample.to_le_bytes());
-        }
-        let mut out = gate.push(&silence, now);
-        out.extend(gate.push(&noise, now + Duration::from_millis(500)));
-        assert!(!out.is_empty());
-        assert!(out.iter().all(|chunk| rms(chunk) == 0.0), "non-speech should be gated to silence");
     }
 }

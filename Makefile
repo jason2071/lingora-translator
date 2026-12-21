@@ -30,6 +30,8 @@ manifest:
 	node scripts/updater-manifest.mjs
 
 test:
+	$(CARGO) build --manifest-path $(MANIFEST)
+	powershell -NoProfile -ExecutionPolicy Bypass -File scripts/prepare-test-dlls.ps1
 	$(CARGO) test --manifest-path $(MANIFEST)
 
 check:
