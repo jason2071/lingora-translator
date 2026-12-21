@@ -14,7 +14,7 @@
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 10v4M8 6v12M12 9v6M16 5v14M20 10v4"/></svg>
       </span>
       <span class="brand-name" data-tauri-drag-region>Lingora</span>
-      <span class="brand-ver" data-tauri-drag-region>v0.3.0</span>
+      <span class="brand-ver" data-tauri-drag-region>v0.3.1</span>
       <span class="badge" data-tauri-drag-region>ฟรี</span>
     </div>
     <div class="win-controls">
@@ -144,6 +144,16 @@
       </button>
     </form>
   </aside>
+</div>
+<div id="confirmModal" class="modal-backdrop" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmDesc">
+    <h2 id="confirmTitle">ล้างข้อความทั้งหมด?</h2>
+    <p id="confirmDesc">ข้อความแปลและประวัติแชท Agent ทั้งหมดจะถูกลบถาวร แล้วเริ่มเซสชันใหม่</p>
+    <div class="modal-actions">
+      <button id="confirmCancel" class="modal-btn ghost" type="button">ยกเลิก</button>
+      <button id="confirmOk" class="modal-btn danger" type="button">ล้างทั้งหมด</button>
+    </div>
+  </div>
 </div>
 <script src="titlebar.js"></script>
 <script>
@@ -488,8 +498,41 @@ $('#toLatest').addEventListener('click', () => {
 $('#aiToggle').addEventListener('click', () => toggleAgent());
 $('#aiClose').addEventListener('click', () => toggleAgent(false));
 $('#aiSummarize').addEventListener('click', agentSummarize);
+function askClearConfirm() {
+  return new Promise((resolve) => {
+    const modal = $('#confirmModal');
+    const cancel = $('#confirmCancel');
+    const ok = $('#confirmOk');
+    modal.hidden = false;
+    cancel.focus();
+    const close = (result) => {
+      modal.hidden = true;
+      cancel.removeEventListener('click', onCancel);
+      ok.removeEventListener('click', onOk);
+      modal.removeEventListener('pointerdown', onBackdrop);
+      document.removeEventListener('keydown', onKey);
+      resolve(result);
+    };
+    const onCancel = () => close(false);
+    const onOk = () => close(true);
+    const onBackdrop = (event) => {
+      if (event.target === modal) close(false);
+    };
+    const onKey = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        close(false);
+      }
+    };
+    cancel.addEventListener('click', onCancel);
+    ok.addEventListener('click', onOk);
+    modal.addEventListener('pointerdown', onBackdrop);
+    document.addEventListener('keydown', onKey);
+  });
+}
+
 $('#clearBtn').addEventListener('click', async () => {
-  if (!window.confirm('ล้างข้อความทั้งหมดและเริ่มเซสชันใหม่?')) return;
+  if (!(await askClearConfirm())) return;
   try {
     await invoke('clear_session');
   } catch {}

@@ -1478,6 +1478,91 @@ input[type="range"]::-webkit-slider-thumb {
   margin-top: 12px;
 }
 
+/* ---------- Confirm modal ---------- */
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(4, 6, 10, 0.62);
+}
+
+.modal-backdrop[hidden] {
+  display: none;
+}
+
+.modal-card {
+  width: min(370px, 100%);
+  padding: 18px;
+  border-radius: 18px;
+  border: 1px solid var(--border-strong);
+  background: #141824;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.5);
+}
+
+.modal-card h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.modal-card p {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.modal-btn {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 11px;
+  font-family: var(--font);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.modal-btn:focus-visible {
+  outline: 2px solid rgba(179, 156, 255, 0.55);
+  outline-offset: 2px;
+}
+
+.modal-btn.ghost {
+  border: 1px solid var(--border);
+  background: var(--card-2);
+  color: var(--text);
+}
+
+.modal-btn.ghost:hover {
+  background: #272d40;
+  border-color: var(--border-strong);
+}
+
+.modal-btn.danger {
+  border: 1px solid rgba(255, 154, 168, 0.38);
+  background: rgba(255, 154, 168, 0.14);
+  color: #ffd0d6;
+}
+
+.modal-btn.danger:hover {
+  border-color: rgba(255, 154, 168, 0.6);
+  background: rgba(255, 154, 168, 0.24);
+}
+
 .update-actions .btn-primary {
   width: auto;
   flex: 1 1 auto;
