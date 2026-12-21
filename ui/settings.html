@@ -26,28 +26,32 @@
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 10v4M8 6v12M12 9v6M16 5v14M20 10v4"/></svg>
         </span>
         <span class="brand-name" data-tauri-drag-region>Lingora</span>
-        <span class="brand-ver" data-tauri-drag-region>v0.2.0</span>
+        <span class="brand-ver" data-tauri-drag-region>v0.2.1</span>
         <span class="badge" data-tauri-drag-region>ฟรี</span>
       </div>
 
       <div class="side-group">การแปล</div>
-      <button type="button" class="side-btn active" data-pane="captions" title="ซับไตเติล">
+      <button type="button" class="side-btn active" data-pane="engine" title="เอนจินที่ใช้">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="m16 3 4 4-4 4"/><path d="M20 17H4"/><path d="m8 13-4 4 4 4"/></svg>
+        <span>เอนจิน</span>
+      </button>
+      <button type="button" class="side-btn" data-pane="captions" title="ซับไตเติล">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="14" x="3" y="5" rx="2.5"/><path d="M7 15h4M15 15h2M7 11h2M13 11h4"/></svg>
         <span>ซับไตเติล</span>
       </button>
-      <button type="button" class="side-btn" data-pane="local" title="Local (ฟรี)">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>
-        <span>Local (ฟรี)</span>
-      </button>
       <div class="side-sep"></div>
-      <div class="side-group">คีย์ API</div>
-      <button type="button" class="side-btn" data-pane="key-audio" title="Soniox">
+      <div class="side-group">ตั้งค่าเอนจิน</div>
+      <button type="button" class="side-btn" data-pane="key-audio" title="Soniox (คีย์)">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h3M7 9v6M12 6v12M17 9v6M22 12h-3"/></svg>
-        <span>Soniox</span>
+        <span>Soniox (คีย์)</span>
       </button>
-      <button type="button" class="side-btn" data-pane="key-agent" title="OpenRouter">
+      <button type="button" class="side-btn" data-pane="local" title="Local (โมเดล)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>
+        <span>Local (โมเดล)</span>
+      </button>
+      <button type="button" class="side-btn" data-pane="key-agent" title="OpenRouter (Agent)">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z"/></svg>
-        <span>OpenRouter</span>
+        <span>OpenRouter (Agent)</span>
       </button>
 
       <div class="side-sep"></div>
@@ -65,7 +69,57 @@
     </aside>
 
     <main class="content">
-      <section id="pane-captions" class="pane active">
+      <section id="pane-engine" class="pane active">
+        <h1 class="page-title">เอนจินที่ใช้</h1>
+        <p class="lead">สลับได้ตลอด — มีผลเมื่อกดเริ่มแปลครั้งถัดไป</p>
+        <div class="engine-cards" role="radiogroup" aria-label="เอนจินที่ใช้">
+          <article class="engine-card" data-engine="soniox" role="radio" aria-checked="false" tabindex="0">
+            <div class="engine-card-top">
+              <span class="engine-check" aria-hidden="true">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>
+              </span>
+              <div class="engine-card-title">
+                <h2>Soniox <em>คลาวด์</em></h2>
+                <p>ถอดเสียง + แปลเรียลไทม์ด้วย Soniox</p>
+              </div>
+              <span class="engine-badge">ใช้อยู่</span>
+            </div>
+            <div class="engine-facts">
+              <div class="engine-fact"><span id="engSonioxDot" class="dot"></span><span>คีย์ Soniox</span><strong id="engSonioxState">…</strong></div>
+              <div class="engine-fact"><span class="dot live"></span><span>โหมด</span><strong>one-way → ไทย</strong></div>
+            </div>
+            <div class="engine-card-foot">
+              <span id="engSonioxHint" class="engine-sub"></span>
+              <button type="button" class="engine-link" data-goto="key-audio">ตั้งค่าคีย์ →</button>
+            </div>
+          </article>
+
+          <article class="engine-card" data-engine="local" role="radio" aria-checked="false" tabindex="0">
+            <div class="engine-card-top">
+              <span class="engine-check" aria-hidden="true">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>
+              </span>
+              <div class="engine-card-title">
+                <h2>Local <em>ฟรี</em></h2>
+                <p>ประมวลผลในเครื่อง ต้องเปิด LM Studio</p>
+              </div>
+              <span class="engine-badge">ใช้อยู่</span>
+            </div>
+            <div class="engine-facts">
+              <div class="engine-fact"><span id="engLocalAsrDot" class="dot"></span><span>ASR SenseVoiceSmall</span><strong id="engLocalAsrState">…</strong></div>
+              <div class="engine-fact"><span id="engLocalSpkDot" class="dot"></span><span>Speaker</span><strong id="engLocalSpkState">…</strong></div>
+              <div class="engine-fact"><span id="engLocalLmDot" class="dot"></span><span>LM Studio</span><strong id="engLocalLmState">…</strong></div>
+            </div>
+            <div class="engine-card-foot">
+              <span class="engine-sub">โมเดล: <span id="engLocalModelName">…</span></span>
+              <button type="button" class="engine-link" data-goto="local">ตั้งค่าโมเดล →</button>
+            </div>
+          </article>
+        </div>
+        <p class="hint engine-note">ถ้าเอนจินที่เลือกยังไม่พร้อม แอปจะแจ้งสิ่งที่ต้องทำก่อนกดเริ่มแปล</p>
+      </section>
+
+      <section id="pane-captions" class="pane">
         <h1 class="page-title">ซับไตเติล</h1>
         <p class="lead">ปรับขนาดตัวอักษรและความทึบของการ์ดซับลอยตัว และขนาดตัวอักษรในแผง Agent</p>
         <div class="panel">
@@ -93,14 +147,10 @@
       <section id="pane-local" class="pane">
         <h1 class="page-title">Local (ฟรี)</h1>
         <p class="lead">แปลในเครื่อง ไม่ใช้ Soniox — ถอดเสียงด้วย SenseVoiceSmall และแปลไทยผ่าน LM Studio</p>
-
-        <div class="panel">
-          <h2 class="sec">เอนจินที่ใช้</h2>
-          <div class="engine-choice">
-            <label><input type="radio" name="engine" value="soniox"> Soniox (คลาวด์)</label>
-            <label><input type="radio" name="engine" value="local"> Local (ฟรี)</label>
-          </div>
-          <p class="hint">สลับได้ตลอด — โหมด Local ต้องโหลดโมเดล ASR และเปิด LM Studio server (auto) ไว้</p>
+        <div class="engine-banner">
+          <span id="localEngineDot" class="dot"></span>
+          <span id="localEngineText" class="engine-banner-text"></span>
+          <button type="button" id="localEngineBtn" class="engine-link" data-goto="engine">ไปที่เอนจิน →</button>
         </div>
 
         <div class="panel">
@@ -139,6 +189,11 @@
       <section id="pane-key-audio" class="pane">
         <h1 class="page-title">Soniox</h1>
         <p class="lead">คีย์เสียงสำหรับถอดเสียงและแปลแบบเรียลไทม์ (เสียงระบบ / ไมโครโฟน)</p>
+        <div class="engine-banner">
+          <span id="sonioxEngineDot" class="dot"></span>
+          <span id="sonioxEngineText" class="engine-banner-text"></span>
+          <button type="button" id="sonioxEngineBtn" class="engine-link" data-goto="engine">ไปที่เอนจิน →</button>
+        </div>
         <div class="panel key-panel">
           <div class="key-head">
             <div class="key-ident">
@@ -233,6 +288,10 @@ const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => Array.from(document.querySelectorAll(s));
 let toastTimer = null;
+let currentSettings = null;
+let currentEngine = 'soniox';
+const engineCards = $$('.engine-card');
+let engineLmSeq = 0;
 
 function showToast(text) {
   const el = $('#toast');
@@ -254,6 +313,31 @@ function switchPane(name, updateHash = true) {
   if (updateHash) history.replaceState(null, '', `#${target}`);
   if (target === 'update' && typeof checkUpdate === 'function') checkUpdate();
   if (target === 'local' && typeof refreshLocalStatus === 'function') refreshLocalStatus();
+  if (target === 'engine') {
+    if (typeof refreshLocalStatus === 'function') refreshLocalStatus();
+    if (currentSettings && typeof refreshEngineLm === 'function') refreshEngineLm();
+  }
+}
+
+function renderEngineSelection(engine) {
+  currentEngine = engine === 'local' ? 'local' : 'soniox';
+  engineCards.forEach((card) => {
+    const on = card.dataset.engine === currentEngine;
+    card.classList.toggle('active', on);
+    card.setAttribute('aria-checked', String(on));
+  });
+  const localOn = currentEngine === 'local';
+  $('#localEngineDot').className = 'dot ' + (localOn ? 'live' : 'warn');
+  $('#localEngineText').textContent = localOn
+    ? 'กำลังใช้ Local (ฟรี)'
+    : 'ยังไม่ได้เลือก Local (ฟรี) — สลับได้ที่หน้าเอนจิน';
+  $('#localEngineBtn').textContent = localOn ? 'เปลี่ยนเอนจิน →' : 'ไปที่เอนจิน →';
+  const sonioxOn = !localOn;
+  $('#sonioxEngineDot').className = 'dot ' + (sonioxOn ? 'live' : 'warn');
+  $('#sonioxEngineText').textContent = sonioxOn
+    ? 'กำลังใช้ Soniox (คลาวด์)'
+    : 'ยังไม่ได้เลือก Soniox (คลาวด์) — สลับได้ที่หน้าเอนจิน';
+  $('#sonioxEngineBtn').textContent = sonioxOn ? 'เปลี่ยนเอนจิน →' : 'ไปที่เอนจิน →';
 }
 
 $$('.side-btn[data-pane]').forEach((btn) => {
@@ -264,6 +348,7 @@ $$('.side-btn[data-pane]').forEach((btn) => {
 
 async function loadSettings() {
   const s = await invoke('get_settings');
+  currentSettings = s;
   $('#font').value = s.font_size;
   $('#fontVal').textContent = `${s.font_size} px`;
   $('#opacity').value = s.overlay_opacity;
@@ -274,8 +359,8 @@ async function loadSettings() {
   $('#model').value = s.openrouter_model;
   $('#model').placeholder = s.default_openrouter_model;
   if (s.version) $('#curVersion').textContent = `v${s.version}`;
-  const engineRadio = document.querySelector(`input[name="engine"][value="${s.engine}"]`);
-  if (engineRadio) engineRadio.checked = true;
+  renderEngineSelection(s.engine);
+  $('#engLocalModelName').textContent = s.local_model;
   if (document.activeElement?.id !== 'localUrl') $('#localUrl').value = s.local_base_url;
   if (document.activeElement?.id !== 'localModel') $('#localModel').value = s.local_model;
   $('#localDiarize').checked = Boolean(s.local_diarize);
@@ -284,7 +369,18 @@ async function loadSettings() {
 async function saveSettings(patch, toast = 'บันทึกแล้ว') {
   await invoke('save_settings', { patch });
   showToast(toast);
-  loadSettings();
+  await loadSettings();
+}
+
+async function selectEngine(engine) {
+  const next = engine === 'local' ? 'local' : 'soniox';
+  if (next === currentEngine) return;
+  try {
+    await saveSettings({ engine: next }, next === 'local' ? 'ใช้ Local (ฟรี)' : 'ใช้ Soniox (คลาวด์)');
+  } catch (err) {
+    showToast(`สลับเอนจินไม่สำเร็จ: ${String(err)}`);
+  }
+  refreshEngineLm();
 }
 
 $('#font').addEventListener('input', (e) => {
@@ -345,6 +441,13 @@ async function refreshLocalStatus() {
     $('#asrState').textContent = asrReady ? 'พร้อมใช้' : (st.downloading ? 'กำลังโหลด…' : 'ยังไม่โหลด');
     $('#spkDot').className = 'dot' + (spkReady ? ' live' : '');
     $('#spkState').textContent = spkReady ? 'พร้อมใช้' : (st.downloading ? 'กำลังโหลด…' : 'ยังไม่โหลด');
+    for (const [dotId, stateId, ready] of [
+      ['engLocalAsrDot', 'engLocalAsrState', asrReady],
+      ['engLocalSpkDot', 'engLocalSpkState', spkReady],
+    ]) {
+      $(`#${dotId}`).className = 'dot ' + (ready ? 'live' : st.downloading ? 'connecting' : 'warn');
+      $(`#${stateId}`).textContent = ready ? 'พร้อมใช้' : (st.downloading ? 'กำลังโหลด…' : 'ยังไม่โหลด');
+    }
     const btn = $('#dlLocal');
     btn.disabled = st.downloading || (asrReady && spkReady);
     btn.textContent = asrReady && spkReady ? 'โมเดลพร้อมแล้ว' : 'โหลดโมเดล (~250MB)';
@@ -377,17 +480,55 @@ async function refreshLocalStatus() {
   }
 }
 
-document.querySelectorAll('input[name="engine"]').forEach((radio) => {
-  radio.addEventListener('change', (event) => {
-    if (event.target.checked) saveSettings({ engine: event.target.value });
+engineCards.forEach((card) => {
+  card.addEventListener('click', (event) => {
+    if (event.target.closest('[data-goto]')) return;
+    selectEngine(card.dataset.engine);
+  });
+  card.addEventListener('keydown', (event) => {
+    if (event.target !== card) return;
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      selectEngine(card.dataset.engine);
+    }
+  });
+});
+$$('[data-goto]').forEach((btn) => {
+  btn.addEventListener('click', (event) => {
+    event.stopPropagation();
+    switchPane(btn.dataset.goto);
   });
 });
 
+async function refreshEngineLm() {
+  const seq = ++engineLmSeq;
+  const dot = $('#engLocalLmDot');
+  const state = $('#engLocalLmState');
+  dot.className = 'dot connecting';
+  state.textContent = 'กำลังตรวจ…';
+  state.removeAttribute('title');
+  try {
+    const baseUrl = currentSettings?.local_base_url || $('#localUrl').value.trim() || null;
+    const models = await invoke('check_lmstudio', { baseUrl });
+    if (seq !== engineLmSeq) return;
+    const model = currentSettings?.local_model || $('#localModel').value.trim();
+    const has = models.includes(model);
+    dot.className = 'dot ' + (has ? 'live' : 'warn');
+    state.textContent = has ? 'เชื่อมต่อแล้ว' : 'ไม่พบโมเดลนี้';
+    state.title = models.join(', ');
+  } catch (err) {
+    if (seq !== engineLmSeq) return;
+    dot.className = 'dot warn';
+    state.textContent = 'ยังเชื่อมต่อไม่ได้';
+    state.title = String(err);
+  }
+}
+
 $('#localUrl').addEventListener('change', (e) => {
-  if (e.target.value.trim()) saveSettings({ local_base_url: e.target.value.trim() });
+  if (e.target.value.trim()) saveSettings({ local_base_url: e.target.value.trim() }).then(refreshEngineLm);
 });
 $('#localModel').addEventListener('change', (e) => {
-  if (e.target.value.trim()) saveSettings({ local_model: e.target.value.trim() });
+  if (e.target.value.trim()) saveSettings({ local_model: e.target.value.trim() }).then(refreshEngineLm);
 });
 $('#localDiarize').addEventListener('change', (e) => {
   saveSettings({ local_diarize: e.target.checked });
@@ -427,6 +568,8 @@ $('#refreshLocalModels').addEventListener('click', async () => {
   } catch (err) {
     hint.style.color = 'var(--err)';
     hint.textContent = String(err);
+  } finally {
+    refreshEngineLm();
   }
 });
 
@@ -441,9 +584,18 @@ function renderKey(prefix, set, hint) {
   $(`#${prefix}Hint`).textContent = set ? `คีย์ปัจจุบัน: ${hint}` : 'ยังไม่ได้ตั้งค่า';
 }
 
+function renderEngSoniox(k) {
+  const set = Boolean(k.soniox_set);
+  $('#engSonioxDot').className = 'dot ' + (set ? 'live' : 'warn');
+  $('#engSonioxState').textContent = set ? 'พร้อมใช้' : 'ยังไม่ตั้งค่า';
+  $('#engSonioxHint').textContent = set ? `คีย์: ${k.soniox_hint}` : 'ยังไม่ได้ใส่คีย์';
+  $('#engSonioxHint').title = set ? k.soniox_hint : '';
+}
+
 function renderKeys(k) {
   renderKey('soniox', k.soniox_set, k.soniox_hint);
   renderKey('openrouter', k.openrouter_set, k.openrouter_hint);
+  renderEngSoniox(k);
 }
 
 async function loadKeys() {
@@ -533,8 +685,8 @@ $('#installUpdate').addEventListener('click', async () => {
   }
 });
 
-switchPane((location.hash || '#captions').slice(1), false);
-loadSettings();
+switchPane((location.hash || '#engine').slice(1), false);
+loadSettings().then(refreshEngineLm);
 loadKeys();
 setInterval(refreshLocalStatus, 1200);
 refreshLocalStatus();
