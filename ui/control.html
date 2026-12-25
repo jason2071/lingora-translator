@@ -419,8 +419,11 @@ function makeLangSelect(id, labels, patchKey) {
       await invoke('save_settings', { patch: { [patchKey]: value } });
     } catch {}
   }
-  btn.addEventListener('click', () => setOpen(menu.hidden));
+  btn.addEventListener('click', () => {
+    if (!btn.disabled) setOpen(menu.hidden);
+  });
   btn.addEventListener('keydown', (event) => {
+    if (btn.disabled) return;
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
     event.preventDefault();
     setOpen(true);
@@ -548,6 +551,11 @@ async function poll() {
   status = s.status;
   overlayOn = Boolean(s.overlay_on);
   const running = s.status !== 'idle';
+  for (const ctrl of langSelects) {
+    ctrl.btn.disabled = running;
+    ctrl.btn.title = running ? 'หยุดก่อนจึงเปลี่ยนภาษาได้' : '';
+    if (running) ctrl.setOpen(false);
+  }
   const btn = $('#action');
   btn.classList.toggle('stop', running);
   btn.title = running ? 'หยุด' : 'เริ่มแปล';
