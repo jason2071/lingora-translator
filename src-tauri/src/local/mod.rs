@@ -248,6 +248,7 @@ pub struct LocalConfig {
     pub model: String,
     pub diarize: bool,
     pub language: String,
+    pub target_language: String,
 }
 
 struct Job {
@@ -688,7 +689,14 @@ fn run_translator(
         if stop.load(Ordering::Relaxed) {
             break;
         }
-        match translate(&client, &base, &cfg.model, &job.text, &history) {
+        match translate(
+            &client,
+            &base,
+            &cfg.model,
+            &job.text,
+            &history,
+            &cfg.target_language,
+        ) {
             Ok(thai) => {
                 if stop.load(Ordering::Relaxed) {
                     break;
@@ -744,6 +752,38 @@ Examples:
 用户: 你们觉得怎么样？喜欢的话扣个1。
 ผู้ช่วย: คิดว่าไงบ้างคะ ชอบก็พิมพ์ 1 นะ"#;
 
+const TRANSLATE_SYSTEM_EN: &str = r#"You are a professional subtitle translator. Translate the user's Chinese, Thai or English text into natural, concise English for subtitles.
+
+Rules:
+- Output ONLY the English translation. No explanations, no quotes, no original text.
+- NEVER output Chinese, Japanese, Korean or Thai characters (except necessary proper nouns and numbers).
+- Translate the whole sentence; do not leave anything untranslated.
+- Keep it short and natural for subtitles.
+
+Examples:
+用户: 谢谢大家的支持。
+Assistant: Thanks everyone for the support.
+用户: 这是什么？
+Assistant: What is this?
+用户: 今天我们要抽奖送三份礼物。
+Assistant: Today we're giving away three gifts."#;
+
+const TRANSLATE_SYSTEM_ZH: &str = r#"You are a professional subtitle translator. Translate the user's Chinese, Thai or English text into natural, concise Simplified Chinese for subtitles.
+
+Rules:
+- Output ONLY the Chinese translation. No explanations, no quotes, no original text.
+- NEVER output Thai, Japanese or Korean characters (except necessary proper nouns and numbers).
+- Translate the whole sentence; do not leave anything untranslated.
+- Keep it short and natural for subtitles.
+
+Examples:
+用户: 谢谢大家的支持。
+Assistant: 感谢大家的支持。
+用户: 这是什么？
+Assistant: 这是什么？
+用户: 今天我们要抽奖送三份礼物。
+Assistant: 今天我们要抽奖送三份礼物。"#;
+
 fn has_thai(text: &str) -> bool {
     text.chars().any(|c| ('\u{0E00}'..='\u{0E7F}').contains(&c))
 }
@@ -762,6 +802,19 @@ fn has_cjk(text: &str) -> bool {
     })
 }
 
+fn has_han(text: &str) -> bool {
+    text.chars().any(|c| {
+        matches!(
+            c as u32,
+            0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF | 0x20000..=0x2A6DF
+        )
+    })
+}
+
+fn has_latin(text: &str) -> bool {
+    text.chars().any(|c| c.is_ascii_alphabetic())
+}
+
 fn clean_translation(out: &str) -> String {
     out.trim()
         .trim_matches(|c| matches!(c, '"' | '\'' | '“' | '”' | '‘' | '’' | '`'))
@@ -769,13 +822,21 @@ fn clean_translation(out: &str) -> String {
         .to_string()
 }
 
-fn valid_translation(source: &str, out: &str) -> bool {
+fn valid_translation(source: &str, out: &str, target: &str) -> bool {
     let out = clean_translation(out);
-    if out.is_empty() || has_cjk(&out) {
+    if out.is_empty() {
         return false;
     }
-    let source_needs_thai = source.chars().any(|c| c.is_alphabetic());
-    !source_needs_thai || has_thai(&out)
+    let source_needs_text = source.chars().any(|c| c.is_alphabetic());
+    match target {
+        "en" => {
+            !has_cjk(&out)
+                && !has_thai(&out)
+                && (!source_needs_text || has_latin(&out))
+        }
+        "zh" => has_han(&out) && !has_thai(&out),
+        _ => !has_cjk(&out) && (!source_needs_text || has_thai(&out)),
+    }
 }
 
 fn chat_request(
@@ -827,8 +888,14 @@ fn translate(
     model: &str,
     text: &str,
     history: &[(String, String)],
+    target: &str,
 ) -> Result<String, String> {
-    let system = serde_json::json!({ "role": "system", "content": TRANSLATE_SYSTEM });
+    let system_prompt = match target {
+        "en" => TRANSLATE_SYSTEM_EN,
+        "zh" => TRANSLATE_SYSTEM_ZH,
+        _ => TRANSLATE_SYSTEM,
+    };
+    let system = serde_json::json!({ "role": "system", "content": system_prompt });
     let user = serde_json::json!({ "role": "user", "content": text });
     let mut attempts = Vec::new();
     // 1) with recent context; 2-3) fresh, slightly more exploratory retries if output was not clean Thai.
@@ -864,13 +931,13 @@ fn translate(
             .and_then(|v| v.as_str())
             .unwrap_or("");
         let cleaned = clean_translation(content);
-        if valid_translation(text, &cleaned) {
+        if valid_translation(text, &cleaned, target) {
             return Ok(cleaned);
         }
         last_error = if cleaned.is_empty() {
             "ไม่ได้คำตอบจากโมเดล".into()
         } else {
-            "โมเดลตอบไม่เป็นภาษาไทยล้วน".into()
+            "โมเดลตอบไม่ตรงภาษาเป้าหมาย".into()
         };
     }
     Err(last_error)
@@ -933,14 +1000,20 @@ mod tests {
     }
 
     #[test]
-    fn translation_validation_rejects_non_thai() {
-        assert!(valid_translation("大家好。", "สวัสดีทุกคน"));
-        assert!(valid_translation("Hello", "สวัสดี"));
-        assert!(valid_translation("123", "123"));
-        assert!(!valid_translation("大家好。", "大家好"));
-        assert!(!valid_translation("大家好。", "สวัสดี 大家好"));
-        assert!(!valid_translation("Hello", "Hello"));
-        assert!(!valid_translation("Hello", "  "));
+    fn translation_validation_rejects_wrong_language() {
+        assert!(valid_translation("大家好。", "สวัสดีทุกคน", "th"));
+        assert!(valid_translation("Hello", "สวัสดี", "th"));
+        assert!(valid_translation("123", "123", "th"));
+        assert!(!valid_translation("大家好。", "大家好", "th"));
+        assert!(!valid_translation("大家好。", "สวัสดี 大家好", "th"));
+        assert!(!valid_translation("Hello", "Hello", "th"));
+        assert!(!valid_translation("Hello", "  ", "th"));
+        assert!(valid_translation("大家好。", "Hello everyone", "en"));
+        assert!(!valid_translation("Hello", "สวัสดี", "en"));
+        assert!(!valid_translation("大家好。", "Hello สวัสดี", "en"));
+        assert!(!valid_translation("大家好。", "大家好", "en"));
+        assert!(valid_translation("Hello", "大家好", "zh"));
+        assert!(!valid_translation("大家好。", "สวัสดี", "zh"));
         assert_eq!(clean_translation("  \"สวัสดี\"  "), "สวัสดี");
     }
 
@@ -981,6 +1054,7 @@ mod tests {
             model: "google/gemma-4-e4b".into(),
             diarize: true,
             language: "auto".into(),
+            target_language: "th".into(),
         };
         start(inner.clone(), rx, stop.clone(), cfg, 1).expect("start local pipeline");
         let feeder = std::thread::spawn(move || {

@@ -356,12 +356,12 @@ fn save_settings(api: State<Api>, patch: SettingsPatch) -> SettingsView {
         }
     }
     if let Some(v) = patch.target_language {
-        if v == "th" {
+        if matches!(v.as_str(), "th" | "en" | "zh") {
             s.target_language = v;
         }
     }
     if let Some(v) = patch.source_language {
-        if matches!(v.as_str(), "auto" | "zh" | "en") {
+        if matches!(v.as_str(), "auto" | "zh" | "en" | "th") {
             s.source_language = v;
         }
     }
@@ -416,7 +416,7 @@ async fn start_stream(api: State<'_, Api>) -> Result<(), String> {
             _ => "system",
         };
         let source_language = match s.source_language.as_str() {
-            "zh" | "en" => s.source_language.clone(),
+            "zh" | "en" | "th" => s.source_language.clone(),
             _ => "auto".to_string(),
         };
         // Auto keeps the original zh+en hints (still detects other languages);
@@ -424,6 +424,7 @@ async fn start_stream(api: State<'_, Api>) -> Result<(), String> {
         let hints = match source_language.as_str() {
             "zh" => vec!["zh".to_string()],
             "en" => vec!["en".to_string()],
+            "th" => vec!["th".to_string()],
             _ => vec!["zh".to_string(), "en".to_string()],
         };
         (
@@ -558,6 +559,7 @@ async fn start_stream(api: State<'_, Api>) -> Result<(), String> {
             model: local_model.clone(),
             diarize: local_diarize,
             language: source_language.clone(),
+            target_language: target.clone(),
         };
         local::start(
             inner.clone(),
