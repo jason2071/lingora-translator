@@ -150,6 +150,7 @@ struct SettingsView {
     source_language: String,
     language_hints: Vec<String>,
     audio_source: String,
+    mic_device_id: String,
     engine: String,
     local_base_url: String,
     local_model: String,
@@ -170,6 +171,7 @@ struct SettingsPatch {
     target_language: Option<String>,
     source_language: Option<String>,
     audio_source: Option<String>,
+    mic_device_id: Option<String>,
     engine: Option<String>,
     local_base_url: Option<String>,
     local_model: Option<String>,
@@ -221,6 +223,7 @@ fn settings_view(inner: &Inner) -> SettingsView {
         source_language: s.source_language.clone(),
         language_hints: s.language_hints.clone(),
         audio_source: s.audio_source.clone(),
+        mic_device_id: s.mic_device_id.clone(),
         engine: s.engine.clone(),
         local_base_url: s.local_base_url.clone(),
         local_model: s.local_model.clone(),
@@ -317,6 +320,11 @@ fn get_local_status(api: State<Api>) -> local::LocalStatus {
 }
 
 #[tauri::command]
+fn list_mic_devices() -> Result<Vec<audio::MicDevice>, String> {
+    audio::list_mic_devices()
+}
+
+#[tauri::command]
 async fn download_local_models(api: State<'_, Api>) -> Result<(), String> {
     let inner = api.inner.clone();
     local::download_models(inner).await;
@@ -370,6 +378,9 @@ fn save_settings(api: State<Api>, patch: SettingsPatch) -> SettingsView {
             s.audio_source = v;
         }
     }
+    if let Some(v) = patch.mic_device_id {
+        s.mic_device_id = v.trim().to_string();
+    }
     if let Some(v) = patch.engine {
         if matches!(v.as_str(), "soniox" | "local") {
             s.engine = v;
@@ -408,6 +419,7 @@ async fn start_stream(api: State<'_, Api>) -> Result<(), String> {
         local_base_url,
         local_model,
         local_diarize,
+        mic_device_id,
     ) = {
         let s = inner.settings.lock().unwrap();
         let mode = match s.audio_source.as_str() {
@@ -415,6 +427,7 @@ async fn start_stream(api: State<'_, Api>) -> Result<(), String> {
             "both" => "both",
             _ => "system",
         };
+        let mic_device_id = s.mic_device_id.trim().to_string();
         let source_language = match s.source_language.as_str() {
             "zh" | "en" | "th" => s.source_language.clone(),
             _ => "auto".to_string(),
@@ -437,8 +450,10 @@ async fn start_stream(api: State<'_, Api>) -> Result<(), String> {
             s.local_base_url.clone(),
             s.local_model.clone(),
             s.local_diarize,
+            mic_device_id,
         )
     };
+    let mic_id = (!mic_device_id.is_empty()).then(|| mic_device_id.clone());
     if engine == "local" {
         if !local::asr_ready() {
             return Err("ยังไม่ได้โหลดโมเดล Local — ไปที่ ตั้งค่า → Local (ฟรี) แล้วกดโหลดโมเดล".into());
@@ -450,17 +465,19 @@ async fn start_stream(api: State<'_, Api>) -> Result<(), String> {
     } else if api_key.is_empty() {
         return Err("ยังไม่ได้ใส่คีย์ Soniox — ไปที่ ตั้งค่า → Soniox เพื่อกรอกคีย์".into());
     }
+    let mic_check = mic_id.clone();
     tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        let selected_mic = mic_check.as_deref();
         match source_mode {
             "mic" => {
-                audio::default_device(audio::Endpoint::Mic)?;
+                audio::resolve_device(audio::Endpoint::Mic, selected_mic)?;
             }
             "both" => {
-                audio::default_device(audio::Endpoint::System)?;
-                audio::default_device(audio::Endpoint::Mic)?;
+                audio::resolve_device(audio::Endpoint::System, None)?;
+                audio::resolve_device(audio::Endpoint::Mic, selected_mic)?;
             }
             _ => {
-                audio::default_device(audio::Endpoint::System)?;
+                audio::resolve_device(audio::Endpoint::System, None)?;
             }
         }
         Ok(())
@@ -511,12 +528,14 @@ async fn start_stream(api: State<'_, Api>) -> Result<(), String> {
             let mic_buf = Arc::new(Mutex::new(std::collections::VecDeque::<i16>::new()));
             threads.push(audio::spawn_capture(
                 audio::Endpoint::System,
+                None,
                 stop_flag.clone(),
                 make_on_error(stop_flag.clone(), inner.clone()),
                 audio::pcm_sink(system_buf.clone()),
             ));
             threads.push(audio::spawn_capture(
                 audio::Endpoint::Mic,
+                mic_id.clone(),
                 stop_flag.clone(),
                 make_on_error(stop_flag.clone(), inner.clone()),
                 audio::pcm_sink(mic_buf.clone()),
@@ -532,6 +551,7 @@ async fn start_stream(api: State<'_, Api>) -> Result<(), String> {
             let tx = raw_tx;
             threads.push(audio::spawn_capture(
                 audio::Endpoint::Mic,
+                mic_id.clone(),
                 stop_flag.clone(),
                 make_on_error(stop_flag.clone(), inner.clone()),
                 move |pcm| {
@@ -543,6 +563,7 @@ async fn start_stream(api: State<'_, Api>) -> Result<(), String> {
             let tx = raw_tx;
             threads.push(audio::spawn_capture(
                 audio::Endpoint::System,
+                None,
                 stop_flag.clone(),
                 make_on_error(stop_flag.clone(), inner.clone()),
                 move |pcm| {
@@ -974,7 +995,8 @@ fn main() {
             save_agent_chat,
             get_local_status,
             download_local_models,
-            check_lmstudio
+            check_lmstudio,
+            list_mic_devices
         ])
         .setup(|app| {
             let overlay = WebviewWindowBuilder::new(

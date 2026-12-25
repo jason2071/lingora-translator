@@ -1,3 +1,4 @@
+use serde::Serialize;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -14,21 +15,45 @@ const FRAME_BYTES: usize = SAMPLE_RATE / 50 * 2; // 20 ms of s16 mono
 pub enum Endpoint {
     /// Default render device, opened as WASAPI loopback.
     System,
-    /// Default capture device (microphone).
+    /// Capture device (microphone); defaults to the system default.
     Mic,
 }
 
-/// Returns (device id, friendly name) of the default endpoint for the mode.
-pub fn default_device(endpoint: Endpoint) -> Result<(String, String), String> {
-    let _ = initialize_mta();
-    let enumerator = DeviceEnumerator::new().map_err(|e| e.to_string())?;
+#[derive(Clone, Serialize)]
+pub struct MicDevice {
+    pub id: String,
+    pub name: String,
+    pub is_default: bool,
+}
+
+fn find_device(
+    enumerator: &DeviceEnumerator,
+    endpoint: Endpoint,
+    device_id: Option<&str>,
+) -> Result<wasapi::Device, String> {
+    if let Some(id) = device_id.map(str::trim).filter(|s| !s.is_empty()) {
+        return enumerator.get_device(id).map_err(|_| match endpoint {
+            Endpoint::Mic => "ไม่พบไมโครโฟนที่เลือกไว้ — ไปเลือกใหม่ที่ ตั้งค่า → ไมโครโฟน".to_string(),
+            Endpoint::System => "ไม่พบอุปกรณ์เสียงออกสำหรับจับเสียงระบบ".to_string(),
+        });
+    }
     let (direction, missing) = match endpoint {
         Endpoint::System => (Direction::Render, "ไม่พบอุปกรณ์เสียงออกสำหรับจับเสียงระบบ"),
         Endpoint::Mic => (Direction::Capture, "ไม่พบไมโครโฟน"),
     };
-    let device = enumerator
+    enumerator
         .get_default_device_for_role(direction, Role::Multimedia)
-        .map_err(|_| missing.to_string())?;
+        .map_err(|_| missing.to_string())
+}
+
+/// Returns (device id, friendly name) of the selected (or default) endpoint.
+pub fn resolve_device(
+    endpoint: Endpoint,
+    device_id: Option<&str>,
+) -> Result<(String, String), String> {
+    let _ = initialize_mta();
+    let enumerator = DeviceEnumerator::new().map_err(|e| e.to_string())?;
+    let device = find_device(&enumerator, endpoint, device_id)?;
     let id = device.get_id().map_err(|e| e.to_string())?;
     let name = device
         .get_friendlyname()
@@ -36,14 +61,49 @@ pub fn default_device(endpoint: Endpoint) -> Result<(String, String), String> {
     Ok((id, name))
 }
 
+/// Lists active capture (microphone) devices, default device first.
+pub fn list_mic_devices() -> Result<Vec<MicDevice>, String> {
+    let _ = initialize_mta();
+    let enumerator = DeviceEnumerator::new().map_err(|e| e.to_string())?;
+    let default_id = enumerator
+        .get_default_device_for_role(Direction::Capture, Role::Multimedia)
+        .ok()
+        .and_then(|d| d.get_id().ok());
+    let collection = enumerator
+        .get_device_collection(Direction::Capture)
+        .map_err(|e| e.to_string())?;
+    let count = collection.get_nbr_devices().map_err(|e| e.to_string())?;
+    let mut devices = Vec::new();
+    for i in 0..count {
+        let Ok(device) = collection.get_device_at_index(i) else {
+            continue;
+        };
+        let Ok(id) = device.get_id() else {
+            continue;
+        };
+        let name = device
+            .get_friendlyname()
+            .unwrap_or_else(|_| "Microphone".into());
+        let is_default = default_id.as_deref() == Some(id.as_str());
+        devices.push(MicDevice {
+            id,
+            name,
+            is_default,
+        });
+    }
+    devices.sort_by_key(|d| !d.is_default);
+    Ok(devices)
+}
+
 pub fn spawn_capture(
     endpoint: Endpoint,
+    device_id: Option<String>,
     stop: Arc<AtomicBool>,
     mut on_error: impl FnMut(String) + Send + 'static,
     on_pcm: impl FnMut(Vec<u8>) + Send + 'static,
 ) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
-        if let Err(err) = capture_loop(endpoint, &stop, on_pcm) {
+        if let Err(err) = capture_loop(endpoint, device_id.as_deref(), &stop, on_pcm) {
             if !stop.load(Ordering::Relaxed) {
                 on_error(err);
             }
@@ -53,18 +113,13 @@ pub fn spawn_capture(
 
 fn capture_loop(
     endpoint: Endpoint,
+    device_id: Option<&str>,
     stop: &AtomicBool,
     mut on_pcm: impl FnMut(Vec<u8>),
 ) -> Result<(), String> {
     let _ = initialize_mta();
     let enumerator = DeviceEnumerator::new().map_err(|e| e.to_string())?;
-    let (direction, missing) = match endpoint {
-        Endpoint::System => (Direction::Render, "ไม่พบอุปกรณ์เสียงออกสำหรับจับเสียงระบบ"),
-        Endpoint::Mic => (Direction::Capture, "ไม่พบไมโครโฟน"),
-    };
-    let device = enumerator
-        .get_default_device_for_role(direction, Role::Multimedia)
-        .map_err(|_| missing.to_string())?;
+    let device = find_device(&enumerator, endpoint, device_id)?;
     let mut client = device.get_iaudioclient().map_err(|e| e.to_string())?;
 
     // shortcut: let WASAPI autoconvert to 16 kHz mono s16; add manual resample if a driver refuses it.

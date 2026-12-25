@@ -56,6 +56,10 @@
 
       <div class="side-sep"></div>
       <div class="side-group">ระบบ</div>
+      <button type="button" class="side-btn" data-pane="mic" title="ไมโครโฟน">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4"/><path d="M8 21h8"/></svg>
+        <span>ไมโครโฟน</span>
+      </button>
       <button type="button" class="side-btn" data-pane="update" title="อัปเดต">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
         <span>อัปเดต</span>
@@ -262,6 +266,23 @@
         </div>
       </section>
 
+      <section id="pane-mic" class="pane">
+        <h1 class="page-title">ไมโครโฟน</h1>
+        <p class="lead">เลือกไมโครโฟนที่ใช้เมื่อแหล่งเสียงเป็น ไมโครโฟน หรือ เสียงระบบ + ไมโครโฟน</p>
+        <div class="panel">
+          <label class="label" for="micDevice">ไมโครโฟนที่ใช้</label>
+          <div class="model-row">
+            <div class="device-wrap">
+              <select id="micDevice" class="device-select" aria-label="ไมโครโฟนที่ใช้"></select>
+            </div>
+            <button id="refreshMic" class="icon-refresh" type="button" title="ค้นหาอุปกรณ์เสียงใหม่" aria-label="ค้นหาอุปกรณ์เสียงใหม่">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+            </button>
+          </div>
+          <p id="micHint" class="hint">ใช้เมื่อแหล่งเสียงเป็น ไมโครโฟน หรือ เสียงระบบ + ไมโครโฟน · มีผลเมื่อกดเริ่มแปลครั้งถัดไป</p>
+        </div>
+      </section>
+
       <section id="pane-update" class="pane">
         <h1 class="page-title">อัปเดต</h1>
         <p class="lead">อัปเดตแอปในตัว ไม่ต้องโหลด installer ใหม่</p>
@@ -313,6 +334,7 @@ function switchPane(name, updateHash = true) {
   if (updateHash) history.replaceState(null, '', `#${target}`);
   if (target === 'update' && typeof checkUpdate === 'function') checkUpdate();
   if (target === 'local' && typeof refreshLocalStatus === 'function') refreshLocalStatus();
+  if (target === 'mic' && typeof refreshMicDevices === 'function') refreshMicDevices();
   if (target === 'engine') {
     if (typeof refreshLocalStatus === 'function') refreshLocalStatus();
     if (currentSettings && typeof refreshEngineLm === 'function') refreshEngineLm();
@@ -371,6 +393,60 @@ async function saveSettings(patch, toast = 'บันทึกแล้ว') {
   showToast(toast);
   await loadSettings();
 }
+
+async function refreshMicDevices() {
+  const sel = $('#micDevice');
+  const hint = $('#micHint');
+  const btn = $('#refreshMic');
+  if (!sel) return;
+  const saved = currentSettings?.mic_device_id || '';
+  btn.disabled = true;
+  btn.classList.add('loading');
+  try {
+    const devices = (await invoke('list_mic_devices')) || [];
+    const def = devices.find((d) => d.is_default);
+    sel.innerHTML = '';
+    const defOpt = document.createElement('option');
+    defOpt.value = '';
+    defOpt.textContent = def ? `ค่าเริ่มต้นของ Windows — ${def.name}` : 'ค่าเริ่มต้นของ Windows';
+    sel.appendChild(defOpt);
+    for (const d of devices) {
+      if (d.is_default) continue;
+      const opt = document.createElement('option');
+      opt.value = d.id;
+      opt.textContent = d.name;
+      sel.appendChild(opt);
+    }
+    const missing = saved && !devices.some((d) => d.id === saved);
+    if (missing) {
+      const opt = document.createElement('option');
+      opt.value = saved;
+      opt.textContent = 'ไม่พบไมโครโฟนที่เคยเลือก — กรุณาเลือกใหม่';
+      sel.appendChild(opt);
+      hint.textContent = 'ไม่พบไมโครโฟนที่เลือกไว้ (อาจถูกถอดออก) — เลือกใหม่หรือใช้ค่าเริ่มต้น';
+    } else {
+      hint.textContent = 'ใช้เมื่อแหล่งเสียงเป็น ไมโครโฟน หรือ เสียงระบบ + ไมโครโฟน · มีผลเมื่อกดเริ่มแปลครั้งถัดไป';
+    }
+    sel.value = saved;
+  } catch (err) {
+    sel.innerHTML = '<option value="">ค่าเริ่มต้นของ Windows</option>';
+    hint.textContent = `อ่านรายการไมโครโฟนไม่สำเร็จ: ${String(err)}`;
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove('loading');
+  }
+}
+
+$('#micDevice').addEventListener('change', async (e) => {
+  try {
+    await saveSettings({ mic_device_id: e.target.value }, 'บันทึกไมโครโฟนแล้ว');
+  } catch (err) {
+    showToast(`บันทึกไม่สำเร็จ: ${String(err)}`);
+    return;
+  }
+  await refreshMicDevices();
+});
+$('#refreshMic').addEventListener('click', () => refreshMicDevices());
 
 async function selectEngine(engine) {
   const next = engine === 'local' ? 'local' : 'soniox';
@@ -686,7 +762,10 @@ $('#installUpdate').addEventListener('click', async () => {
 });
 
 switchPane((location.hash || '#engine').slice(1), false);
-loadSettings().then(refreshEngineLm);
+loadSettings().then(() => {
+  refreshEngineLm();
+  refreshMicDevices();
+});
 loadKeys();
 setInterval(refreshLocalStatus, 1200);
 refreshLocalStatus();

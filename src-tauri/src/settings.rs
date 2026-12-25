@@ -7,6 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 #[serde(default)]
 pub struct Settings {
     pub audio_source: String,
+    pub mic_device_id: String,
     pub engine: String,
     pub local_base_url: String,
     pub local_model: String,
@@ -29,6 +30,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             audio_source: "system".into(),
+            mic_device_id: String::new(),
             engine: "soniox".into(),
             local_base_url: "http://127.0.0.1:1235/v1".into(),
             local_model: "google/gemma-4-e4b".into(),
@@ -135,6 +137,7 @@ mod tests {
         let old: Settings = serde_json::from_str(r#"{"font_size":34}"#).unwrap();
         assert_eq!(old.font_size, 34);
         assert_eq!(old.agent_font_size, 14);
+        assert_eq!(old.mic_device_id, "");
         assert_eq!(old.overlay_w, None);
         assert!(old.overlay_show_original);
         assert_eq!(Settings::default().font_size, 20);
