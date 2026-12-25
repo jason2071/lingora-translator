@@ -751,20 +751,21 @@ const TRANSLATE_SYSTEM: &str = r#"You are a professional subtitle translator. Tr
 Rules:
 - Output ONLY the Thai translation. No explanations, no quotes, no original text.
 - NEVER output Chinese, Japanese, Korean or English characters (except necessary proper nouns and numbers).
+- NEVER use Thai polite or conversational sentence-ending particles such as ครับ, ค่ะ, คะ, นะ, จ้ะ, จ้า, สิ, ฮะ. Write flat, natural subtitle Thai without them.
 - Translate the whole sentence; do not leave anything untranslated.
 - Keep it short and natural for subtitles.
 
 Examples:
 用户: 谢谢大家的支持。
-ผู้ช่วย: ขอบคุณทุกคนที่ซัพพอร์ตนะ
+ผู้ช่วย: ขอบคุณทุกคนที่ซัพพอร์ต
 用户: 这是什么？
 ผู้ช่วย: นี่คืออะไร
 用户: 今天我们要抽奖送三份礼物。
 ผู้ช่วย: วันนี้เราจะจับรางวัลของขวัญ 3 รางวัล
 用户: 主播皮肤真好，用的是什么产品？
-ผู้ช่วย: ผิวโฮสต์ดีมากค่ะ ใช้ผลิตภัณฑ์อะไรคะ
+ผู้ช่วย: ผิวโฮสต์ดีมาก ใช้ผลิตภัณฑ์อะไร
 用户: 你们觉得怎么样？喜欢的话扣个1。
-ผู้ช่วย: คิดว่าไงบ้างคะ ชอบก็พิมพ์ 1 นะ"#;
+ผู้ช่วย: คิดว่าไงบ้าง ชอบก็พิมพ์ 1"#;
 
 const TRANSLATE_SYSTEM_EN: &str = r#"You are a professional subtitle translator. Translate the user's Chinese, Thai or English text into natural, concise English for subtitles.
 
@@ -834,6 +835,74 @@ fn clean_translation(out: &str) -> String {
         .trim_matches(|c| matches!(c, '"' | '\'' | '“' | '”' | '‘' | '’' | '`'))
         .trim()
         .to_string()
+}
+
+const THAI_PARTICLES_ANYWHERE: &[&str] = &[
+    "ครับผม", "นะครับ", "นะคะ", "ครับ", "ค่ะ", "จ้ะ", "จ้า", "จ๊ะ", "ฮะ", "ฮ่ะ", "ข่ะ",
+    "ข้ะ",
+];
+const THAI_PARTICLES_BOUNDARY: &[&str] = &["คะ", "คับ", "นะ", "สิ"];
+
+fn particle_boundary(c: Option<char>) -> bool {
+    match c {
+        None => true,
+        Some(c) => {
+            c.is_whitespace()
+                || c.is_ascii_punctuation()
+                || matches!(c, '…' | '。' | '，' | '！' | '？' | '、' | '“' | '”' | '‘' | '’' | '«' | '»')
+        }
+    }
+}
+
+fn strip_thai_particles(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while !rest.is_empty() {
+        let mut matched = false;
+        for particle in THAI_PARTICLES_ANYWHERE {
+            if let Some(after) = rest.strip_prefix(particle) {
+                rest = after;
+                matched = true;
+                break;
+            }
+        }
+        if !matched {
+            for particle in THAI_PARTICLES_BOUNDARY {
+                if let Some(after) = rest.strip_prefix(particle) {
+                    let next = after.chars().next();
+                    if particle_boundary(next) {
+                        rest = after;
+                        matched = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if matched {
+            continue;
+        }
+        let ch = rest.chars().next().unwrap();
+        out.push(ch);
+        rest = &rest[ch.len_utf8()..];
+    }
+    let mut tidy = String::with_capacity(out.len());
+    let mut prev_space = false;
+    for ch in out.chars() {
+        if ch.is_whitespace() {
+            if prev_space {
+                continue;
+            }
+            prev_space = true;
+            tidy.push(' ');
+        } else {
+            if prev_space && particle_boundary(Some(ch)) {
+                tidy.pop();
+            }
+            prev_space = false;
+            tidy.push(ch);
+        }
+    }
+    tidy.trim().to_string()
 }
 
 fn valid_translation(source: &str, out: &str, target: &str) -> bool {
@@ -945,6 +1014,11 @@ fn translate(
             .and_then(|v| v.as_str())
             .unwrap_or("");
         let cleaned = clean_translation(content);
+        let cleaned = if target == "th" {
+            strip_thai_particles(&cleaned)
+        } else {
+            cleaned
+        };
         if valid_translation(text, &cleaned, target) {
             return Ok(cleaned);
         }
@@ -1029,6 +1103,27 @@ mod tests {
         assert!(valid_translation("Hello", "大家好", "zh"));
         assert!(!valid_translation("大家好。", "สวัสดี", "zh"));
         assert_eq!(clean_translation("  \"สวัสดี\"  "), "สวัสดี");
+    }
+
+    #[test]
+    fn strips_thai_polite_particles() {
+        assert_eq!(
+            strip_thai_particles("ขอบคุณทุกคนที่ซัพพอร์ตนะ"),
+            "ขอบคุณทุกคนที่ซัพพอร์ต"
+        );
+        assert_eq!(
+            strip_thai_particles("ผิวโฮสต์ดีมากค่ะ ใช้ผลิตภัณฑ์อะไรคะ"),
+            "ผิวโฮสต์ดีมาก ใช้ผลิตภัณฑ์อะไร"
+        );
+        assert_eq!(
+            strip_thai_particles("คิดว่าไงบ้างคะ ชอบก็พิมพ์ 1 นะ"),
+            "คิดว่าไงบ้าง ชอบก็พิมพ์ 1"
+        );
+        assert_eq!(strip_thai_particles("สวัสดีครับ! ทุกคน"), "สวัสดี! ทุกคน");
+        assert_eq!(strip_thai_particles("ขอบคุณนะครับ"), "ขอบคุณ");
+        assert_eq!(strip_thai_particles("คะแนนดีมาก"), "คะแนนดีมาก");
+        assert_eq!(strip_thai_particles("สิทธิ์ของเขา"), "สิทธิ์ของเขา");
+        assert_eq!(strip_thai_particles("ครับ"), "");
     }
 
     #[test]
