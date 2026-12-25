@@ -161,6 +161,7 @@ const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
 const $ = (s) => document.querySelector(s);
 const scroll = $('#scroll');
 let status = 'idle';
+let notice = '';
 let overlayOn = false;
 let linesKey = '';
 let visibleCount = 0;
@@ -435,7 +436,8 @@ async function poll() {
   $('#timer').textContent = running && s.session_started_at
     ? fmtTimer(Date.now() - s.session_started_at)
     : '';
-  const msg = s.status !== 'idle' && s.message ? s.message : '';
+  if (notice && s.status !== 'idle') notice = '';
+  const msg = notice || (s.status !== 'idle' && s.message ? s.message : '');
   $('#message').hidden = !msg;
   $('#message').textContent = msg;
   $('#overlayToggle').classList.toggle('on', overlayOn);
@@ -462,9 +464,11 @@ $('#action').addEventListener('click', async () => {
     } else {
       await invoke('stop_stream');
     }
+    notice = '';
   } catch (err) {
+    notice = String(err);
     $('#message').hidden = false;
-    $('#message').textContent = String(err);
+    $('#message').textContent = notice;
   } finally {
     btn.disabled = false;
     poll();
@@ -537,6 +541,7 @@ $('#clearBtn').addEventListener('click', async () => {
     await invoke('clear_session');
   } catch {}
   resetAgent();
+  notice = '';
   linesKey = '';
   visibleCount = 0;
   pendingScroll = null;
