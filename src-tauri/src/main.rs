@@ -147,6 +147,7 @@ struct SettingsView {
     agent_font_size: u32,
     openrouter_model: String,
     target_language: String,
+    source_language: String,
     language_hints: Vec<String>,
     audio_source: String,
     engine: String,
@@ -167,6 +168,7 @@ struct SettingsPatch {
     agent_font_size: Option<u32>,
     openrouter_model: Option<String>,
     target_language: Option<String>,
+    source_language: Option<String>,
     audio_source: Option<String>,
     engine: Option<String>,
     local_base_url: Option<String>,
@@ -216,6 +218,7 @@ fn settings_view(inner: &Inner) -> SettingsView {
         agent_font_size: s.agent_font_size,
         openrouter_model: s.openrouter_model.clone(),
         target_language: s.target_language.clone(),
+        source_language: s.source_language.clone(),
         language_hints: s.language_hints.clone(),
         audio_source: s.audio_source.clone(),
         engine: s.engine.clone(),
@@ -357,6 +360,11 @@ fn save_settings(api: State<Api>, patch: SettingsPatch) -> SettingsView {
             s.target_language = v;
         }
     }
+    if let Some(v) = patch.source_language {
+        if matches!(v.as_str(), "auto" | "zh" | "en") {
+            s.source_language = v;
+        }
+    }
     if let Some(v) = patch.audio_source {
         if matches!(v.as_str(), "system" | "mic" | "both") {
             s.audio_source = v;
@@ -390,16 +398,38 @@ async fn start_stream(api: State<'_, Api>) -> Result<(), String> {
     if inner.running.lock().unwrap().is_some() {
         return Ok(());
     }
-    let (api_key, hints, target, source_mode, engine, local_base_url, local_model, local_diarize) = {
+    let (
+        api_key,
+        source_language,
+        hints,
+        target,
+        source_mode,
+        engine,
+        local_base_url,
+        local_model,
+        local_diarize,
+    ) = {
         let s = inner.settings.lock().unwrap();
         let mode = match s.audio_source.as_str() {
             "mic" => "mic",
             "both" => "both",
             _ => "system",
         };
+        let source_language = match s.source_language.as_str() {
+            "zh" | "en" => s.source_language.clone(),
+            _ => "auto".to_string(),
+        };
+        // Auto keeps the original zh+en hints (still detects other languages);
+        // picking a specific source language narrows the hint to that language.
+        let hints = match source_language.as_str() {
+            "zh" => vec!["zh".to_string()],
+            "en" => vec!["en".to_string()],
+            _ => vec!["zh".to_string(), "en".to_string()],
+        };
         (
             std::env::var("SONIOX_API_KEY").unwrap_or_default().trim().to_string(),
-            s.language_hints.clone(),
+            source_language,
+            hints,
             s.target_language.clone(),
             mode,
             s.engine.clone(),
@@ -527,6 +557,7 @@ async fn start_stream(api: State<'_, Api>) -> Result<(), String> {
             base_url: local::normalize_base_url(&local_base_url),
             model: local_model.clone(),
             diarize: local_diarize,
+            language: source_language.clone(),
         };
         local::start(
             inner.clone(),

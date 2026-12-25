@@ -12,6 +12,7 @@ pub struct Settings {
     pub local_model: String,
     pub local_diarize: bool,
     pub target_language: String,
+    pub source_language: String,
     pub language_hints: Vec<String>,
     pub font_size: u32,
     pub overlay_opacity: f32,
@@ -33,6 +34,7 @@ impl Default for Settings {
             local_model: "google/gemma-4-e4b".into(),
             local_diarize: true,
             target_language: "th".into(),
+            source_language: "auto".into(),
             language_hints: vec!["zh".into(), "en".into()],
             font_size: 20,
             overlay_opacity: 0.9,
@@ -136,6 +138,17 @@ mod tests {
         assert_eq!(old.overlay_w, None);
         assert!(old.overlay_show_original);
         assert_eq!(Settings::default().font_size, 20);
+    }
+
+    #[test]
+    fn source_language_defaults_to_auto_and_roundtrips() {
+        let old: Settings = serde_json::from_str(r#"{"font_size":34}"#).unwrap();
+        assert_eq!(old.source_language, "auto");
+        let mut s = Settings::default();
+        s.source_language = "zh".into();
+        let text = serde_json::to_string(&s).unwrap();
+        let back: Settings = serde_json::from_str(&text).unwrap();
+        assert_eq!(back.source_language, "zh");
     }
 }
 

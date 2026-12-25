@@ -32,13 +32,21 @@
 
   <div class="lang-wrap">
     <div class="lang-bar">
-      <div class="lang-box">
-        <span class="lang-icon">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg>
-        </span>
-        <div class="lang-text">
-          <span class="lang-label">เสียงต้นทาง</span>
-          <span class="lang-value">จีน · อังกฤษ <em>อัตโนมัติ</em></span>
+      <div class="lang-field">
+        <button id="sourceLangBtn" class="lang-box lang-select" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="sourceLangMenu" aria-label="เสียงต้นทาง">
+          <span class="lang-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg>
+          </span>
+          <span class="lang-text">
+            <span class="lang-label">เสียงต้นทาง</span>
+            <span class="lang-value" id="sourceLangValue">ออโต้</span>
+          </span>
+          <svg class="lang-caret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div id="sourceLangMenu" class="lang-menu" role="listbox" aria-label="เสียงต้นทาง" hidden>
+          <button class="lang-opt" type="button" role="option" data-value="auto" aria-selected="true">ออโต้<em>จีน · อังกฤษ</em></button>
+          <button class="lang-opt" type="button" role="option" data-value="en" aria-selected="false">อังกฤษ</button>
+          <button class="lang-opt" type="button" role="option" data-value="zh" aria-selected="false">จีน</button>
         </div>
       </div>
       <span class="lang-swap">
@@ -162,6 +170,7 @@ const $ = (s) => document.querySelector(s);
 const scroll = $('#scroll');
 let status = 'idle';
 let notice = '';
+let sourceLang = 'auto';
 let overlayOn = false;
 let linesKey = '';
 let visibleCount = 0;
@@ -330,6 +339,8 @@ async function init() {
   const settings = await invoke('get_settings');
   $('#warnKey').hidden = settings.has_soniox_key || settings.engine === 'local';
   $('#source').value = settings.audio_source || 'system';
+  sourceLang = SOURCE_LANGS[settings.source_language] ? settings.source_language : 'auto';
+  renderSourceLang();
   const agentFont = Number(settings.agent_font_size) || 14;
   aiPanel.style.setProperty('--ai-fs', `${agentFont}px`);
   poll();
@@ -343,6 +354,35 @@ const LABELS = {
   reconnecting: 'เชื่อมต่อใหม่…',
   error: 'มีปัญหา',
 };
+
+const SOURCE_LANGS = { auto: 'ออโต้', en: 'อังกฤษ', zh: 'จีน' };
+const sourceLangBtn = $('#sourceLangBtn');
+const sourceLangMenu = $('#sourceLangMenu');
+
+function renderSourceLang() {
+  $('#sourceLangValue').textContent = SOURCE_LANGS[sourceLang] || SOURCE_LANGS.auto;
+  for (const opt of sourceLangMenu.querySelectorAll('.lang-opt')) {
+    opt.setAttribute('aria-selected', String(opt.dataset.value === sourceLang));
+  }
+}
+
+function setSourceMenu(open) {
+  const next = open && status === 'idle';
+  sourceLangMenu.hidden = !next;
+  sourceLangBtn.setAttribute('aria-expanded', String(next));
+  sourceLangBtn.closest('.lang-field').classList.toggle('open', next);
+}
+
+async function pickSourceLang(value) {
+  setSourceMenu(false);
+  if (!SOURCE_LANGS[value]) return;
+  sourceLang = value;
+  renderSourceLang();
+  sourceLangBtn.focus();
+  try {
+    await invoke('save_settings', { patch: { source_language: value } });
+  } catch {}
+}
 
 function speakerClass(speaker) {
   const n = Number(speaker);
@@ -426,6 +466,8 @@ async function poll() {
   status = s.status;
   overlayOn = Boolean(s.overlay_on);
   const running = s.status !== 'idle';
+  sourceLangBtn.disabled = running;
+  if (running) setSourceMenu(false);
   const btn = $('#action');
   btn.classList.toggle('stop', running);
   btn.title = running ? 'หยุด' : 'เริ่มแปล';
@@ -558,6 +600,44 @@ $('#aiForm').addEventListener('submit', (event) => {
   if (!question || aiBusy) return;
   input.value = '';
   agentAsk(question);
+});
+
+sourceLangBtn.addEventListener('click', () => {
+  if (status === 'idle') setSourceMenu(sourceLangMenu.hidden);
+});
+sourceLangBtn.addEventListener('keydown', (event) => {
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+  event.preventDefault();
+  if (status !== 'idle') return;
+  setSourceMenu(true);
+  const opts = [...sourceLangMenu.querySelectorAll('.lang-opt')];
+  (opts.find((o) => o.dataset.value === sourceLang) || opts[0]).focus();
+});
+sourceLangMenu.addEventListener('click', (event) => {
+  const opt = event.target.closest('.lang-opt');
+  if (opt) pickSourceLang(opt.dataset.value);
+});
+sourceLangMenu.addEventListener('keydown', (event) => {
+  const opts = [...sourceLangMenu.querySelectorAll('.lang-opt')];
+  const idx = opts.indexOf(document.activeElement);
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    const step = event.key === 'ArrowDown' ? 1 : -1;
+    opts[(idx + step + opts.length) % opts.length].focus();
+  } else if (event.key === 'Escape') {
+    event.preventDefault();
+    setSourceMenu(false);
+    sourceLangBtn.focus();
+  }
+});
+document.addEventListener('click', (event) => {
+  if (!event.target.closest('.lang-field')) setSourceMenu(false);
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !sourceLangMenu.hidden) {
+    setSourceMenu(false);
+    sourceLangBtn.focus();
+  }
 });
 
 init();

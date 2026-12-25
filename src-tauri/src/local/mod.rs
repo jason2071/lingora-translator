@@ -247,6 +247,7 @@ pub struct LocalConfig {
     pub base_url: String,
     pub model: String,
     pub diarize: bool,
+    pub language: String,
 }
 
 struct Job {
@@ -528,7 +529,11 @@ fn run_asr(
     let paths = model_paths();
     let mut config = sherpa_onnx::OfflineRecognizerConfig::default();
     config.model_config.sense_voice.model = Some(paths.model.to_string_lossy().to_string());
-    config.model_config.sense_voice.language = Some("auto".into());
+    config.model_config.sense_voice.language = Some(match cfg.language.as_str() {
+        "zh" => "zh".into(),
+        "en" => "en".into(),
+        _ => "auto".into(),
+    });
     config.model_config.sense_voice.use_itn = true;
     config.model_config.tokens = Some(paths.tokens.to_string_lossy().to_string());
     config.model_config.num_threads = 4;
@@ -975,6 +980,7 @@ mod tests {
             base_url: "http://127.0.0.1:1235/v1".into(),
             model: "google/gemma-4-e4b".into(),
             diarize: true,
+            language: "auto".into(),
         };
         start(inner.clone(), rx, stop.clone(), cfg, 1).expect("start local pipeline");
         let feeder = std::thread::spawn(move || {
