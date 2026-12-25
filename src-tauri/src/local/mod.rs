@@ -540,7 +540,11 @@ fn run_asr(
     config.model_config.num_threads = 4;
     config.model_config.provider = Some("cpu".into());
     let Some(recognizer) = sherpa_onnx::OfflineRecognizer::create(&config) else {
-        set_error(&inner, session, "โหลดโมเดล ASR Local ไม่สำเร็จ (SenseVoiceSmall)".into());
+        set_error(
+            &inner,
+            session,
+            "โหลดโมเดลแปลในเครื่องไม่สำเร็จ — ตรวจสอบที่ ตั้งค่า → Local (ฟรี)".into(),
+        );
         stop.store(true, Ordering::SeqCst);
         return;
     };
@@ -643,13 +647,23 @@ fn run_asr(
                 // Translation queue is full: keep the card, skip this translation.
                 let mut live = inner.live.lock().unwrap();
                 if live.session_id == session {
-                    live.message = "คิวแปลเต็ม — ข้ามคำแปลบางช่วง".into();
+                    live.message = "ประมวลผลไม่ทัน — ข้ามคำแปลบางช่วง".into();
                 }
             }
         }
         if offset > 0 {
             pending_bytes.drain(..offset);
         }
+    }
+}
+
+fn friendly_translate_error(err: &str) -> String {
+    if err.starts_with("เชื่อมต่อไม่ได้") {
+        "ระบบแปลในเครื่องไม่ตอบสนอง — ตรวจสอบว่าเปิด LM Studio ไว้".into()
+    } else if err.starts_with("HTTP ") {
+        "ระบบแปลในเครื่องขัดข้อง — ลองใหม่อีกครั้ง".into()
+    } else {
+        "แปลไม่สำเร็จ — ลองใหม่อีกครั้ง".into()
     }
 }
 
@@ -722,7 +736,7 @@ fn run_translator(
                 }
                 let mut live = inner.live.lock().unwrap();
                 if live.session_id == session {
-                    live.message = format!("LM Studio: {err}");
+                    live.message = friendly_translate_error(&err);
                     if live.status == "connecting" {
                         live.status = "live".into();
                     }

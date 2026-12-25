@@ -136,7 +136,7 @@ fn capture_loop(
             },
             None,
         )
-        .map_err(|e| format!("เปิดสตรีมเสียงไม่สำเร็จ: {e}"))?;
+        .map_err(|_| "เปิดเสียงไม่สำเร็จ — ตรวจสอบอุปกรณ์เสียงแล้วลองใหม่".to_string())?;
 
     let event = client.set_get_eventhandle().map_err(|e| e.to_string())?;
     let buffer_frames = client.get_buffer_size().map_err(|e| e.to_string())? as usize;
@@ -148,9 +148,9 @@ fn capture_loop(
         match event.wait_for_event(200) {
             Ok(()) => {}
             Err(wasapi::WasapiError::EventTimeout) => continue,
-            Err(e) => {
+            Err(_) => {
                 let _ = client.stop_stream();
-                return Err(format!("เสียงหลุด: {e}"));
+                return Err("เสียงขาดหาย — ตรวจสอบอุปกรณ์เสียงแล้วลองใหม่".to_string());
             }
         }
         loop {

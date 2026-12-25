@@ -237,8 +237,8 @@ async fn connect_and_run(
 
     let (mut ws, _) = tokio::time::timeout(Duration::from_secs(10), connect_async(request))
         .await
-        .map_err(|_| "เชื่อมต่อ Soniox หมดเวลา".to_string())?
-        .map_err(|e| format!("เชื่อมต่อ Soniox ไม่สำเร็จ: {e}"))?;
+        .map_err(|_| "บริการแปลไม่ตอบสนอง — ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่".to_string())?
+        .map_err(|_| "เชื่อมต่อบริการแปลไม่สำเร็จ — ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่".to_string())?;
 
     let start = json!({
         "model": "stt-rt-v6",
@@ -294,9 +294,11 @@ async fn connect_and_run(
                         }
                     }
                     Some(Ok(Message::Close(_))) | None => {
-                        return Err("การเชื่อมต่อ Soniox ถูกปิด".into());
+                        return Err("การเชื่อมต่อบริการแปลถูกปิด — ลองเริ่มใหม่อีกครั้ง".into());
                     }
-                    Some(Err(e)) => return Err(format!("WebSocket: {e}")),
+                    Some(Err(_)) => {
+                        return Err("การเชื่อมต่อบริการแปลขาดหาย — ลองเริ่มใหม่อีกครั้ง".into());
+                    }
                     Some(Ok(_)) => {}
                 }
             }
@@ -348,19 +350,14 @@ fn handle_message(
     Ok(false)
 }
 
-fn friendly_error(code: i64, value: &Value) -> String {
-    let detail = value
-        .get("error_message")
-        .or_else(|| value.get("error_type"))
-        .and_then(Value::as_str)
-        .unwrap_or("");
+fn friendly_error(code: i64, _value: &Value) -> String {
     match code {
         401 => "คีย์ Soniox ไม่ถูกต้องหรือหมดอายุ — ตรวจสอบที่ ตั้งค่า → Soniox".into(),
         402 => "เครดิต Soniox หมดหรือเกินงบที่ตั้งไว้".into(),
-        403 => "คีย์ Soniox ไม่มีสิทธิ์ใช้ realtime transcription / translation".into(),
-        408 => "Soniox timeout (ไม่มีข้อมูลเสียงส่งไป)".into(),
-        429 => "เกินขีดจำกัดการเชื่อมต่อ Soniox".into(),
-        _ => format!("Soniox error {code}: {detail}"),
+        403 => "คีย์ Soniox ไม่มีสิทธิ์ใช้งาน — ตรวจสอบสิทธิ์ที่ ตั้งค่า → Soniox".into(),
+        408 => "บริการแปลไม่ตอบสนอง — ลองเริ่มใหม่อีกครั้ง".into(),
+        429 => "ใช้งานถี่เกินไป — รอสักครู่แล้วลองใหม่".into(),
+        _ => "บริการแปลขัดข้อง — ลองใหม่อีกครั้ง".into(),
     }
 }
 

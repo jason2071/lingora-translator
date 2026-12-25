@@ -107,7 +107,7 @@
             <option value="both">เสียงระบบ + ไมโครโฟน</option>
           </select>
         </label>
-        <button id="overlayToggle" class="overlay-btn" title="ซับลอยตัวบนหน้าจอ (Overlay)" aria-label="ซับลอยตัว (Overlay)" aria-pressed="false">
+        <button id="overlayToggle" class="overlay-btn" title="ซับลอยตัวบนหน้าจอ" aria-label="ซับลอยตัวบนหน้าจอ" aria-pressed="false">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="14" x="3" y="5" rx="2.5"/><path d="M7 15h4M15 15h2M7 11h2M13 11h4"/></svg>
         </button>
       </div>
@@ -118,14 +118,14 @@
         </button>
       </div>
       <div class="footer-side footer-right">
-        <button id="aiToggle" class="overlay-btn" type="button" title="Agent — สรุป &amp; ถามจากที่แปลแล้ว" aria-label="Agent" aria-expanded="false">
+        <button id="aiToggle" class="overlay-btn" type="button" title="ผู้ช่วย AI — สรุป &amp; ถามจากที่แปลแล้ว" aria-label="ผู้ช่วย AI" aria-expanded="false">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z"/></svg>
         </button>
         <a class="footer-icon" href="settings.html" title="ตั้งค่า" aria-label="ตั้งค่า">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></svg>
         </a>
         <span class="footer-sep" aria-hidden="true"></span>
-        <button id="clearBtn" class="overlay-btn danger" type="button" title="ล้างข้อความและเริ่มเซสชันใหม่ (Clear)" aria-label="Clear">
+        <button id="clearBtn" class="overlay-btn danger" type="button" title="ล้างข้อความและเริ่มใหม่" aria-label="ล้างข้อความทั้งหมด">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
         </button>
       </div>
@@ -136,7 +136,7 @@
     <div class="ai-head">
       <div class="ai-title">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z"/></svg>
-        Agent
+        ผู้ช่วย AI
       </div>
       <button id="aiClose" class="win-btn" type="button" title="ปิด" aria-label="ปิด">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
@@ -144,8 +144,8 @@
     </div>
     <div id="aiChat" class="ai-chat">
       <div id="aiIntro" class="ai-intro">
-        <p><b>Agent</b> ช่วยสรุปและตอบคำถามจากเนื้อหาที่แปลแล้วในเซสชันนี้<br>พิมพ์ถามได้เลยเหมือนแชท หรือกด <b>สรุปย้อนหลัง</b></p>
-        <p class="ai-note">ใช้คีย์ OpenRouter · ส่งข้อมูลเฉพาะตอนกดถาม · บันทึกเซสชันในเครื่องจนกว่าจะกด Clear</p>
+        <p><b>ผู้ช่วย AI</b> ช่วยสรุปและตอบคำถามจากเนื้อหาที่แปลแล้วในเซสชันนี้<br>พิมพ์ถามได้เลยเหมือนแชท หรือกด <b>สรุปย้อนหลัง</b></p>
+        <p class="ai-note">ใช้คีย์ที่ตั้งไว้ในหน้า ตั้งค่า · ส่งข้อมูลเฉพาะตอนกดถาม · บันทึกไว้ในเครื่องจนกว่าจะกดล้างข้อความ</p>
       </div>
     </div>
     <div class="ai-quick">
@@ -165,7 +165,7 @@
 <div id="confirmModal" class="modal-backdrop" hidden>
   <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmDesc">
     <h2 id="confirmTitle">ล้างข้อความทั้งหมด?</h2>
-    <p id="confirmDesc">ข้อความแปลและประวัติแชท Agent ทั้งหมดจะถูกลบถาวร แล้วเริ่มเซสชันใหม่</p>
+    <p id="confirmDesc">ข้อความแปลและประวัติแชทผู้ช่วย AI ทั้งหมดจะถูกลบถาวร แล้วเริ่มใหม่</p>
     <div class="modal-actions">
       <button id="confirmCancel" class="modal-btn ghost" type="button">ยกเลิก</button>
       <button id="confirmOk" class="modal-btn danger" type="button">ล้างทั้งหมด</button>
@@ -504,7 +504,7 @@ function renderLines(lines) {
     dot.className = 'spk-dot';
     const spk = document.createElement('span');
     spk.className = 'spk';
-    spk.textContent = group.speaker ? `Speaker ${group.speaker}` : 'Speaker';
+    spk.textContent = group.speaker ? `ผู้พูด ${group.speaker}` : 'ผู้พูด';
     const ts = document.createElement('span');
     ts.className = 'ts';
     ts.textContent = fmtTime(group.items[0].ts);

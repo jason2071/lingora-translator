@@ -456,14 +456,18 @@ async fn start_stream(api: State<'_, Api>) -> Result<(), String> {
     let mic_id = (!mic_device_id.is_empty()).then(|| mic_device_id.clone());
     if engine == "local" {
         if !local::asr_ready() {
-            return Err("ยังไม่ได้โหลดโมเดล Local — ไปที่ ตั้งค่า → Local (ฟรี) แล้วกดโหลดโมเดล".into());
+            return Err("ยังไม่ได้เตรียมระบบแปลในเครื่อง — ไปที่ ตั้งค่า → Local (ฟรี) แล้วกดโหลดโมเดล".into());
         }
         let base = local::normalize_base_url(&local_base_url);
-        local::list_models(&base)
-            .await
-            .map_err(|e| format!("{e} — เปิด LM Studio server ที่ {base} ก่อน"))?;
+        local::list_models(&base).await.map_err(|e| {
+            if e.contains("ไม่พบโมเดล") {
+                "ยังไม่มีโมเดลแปลในเครื่อง — เปิด LM Studio แล้วโหลดโมเดลก่อนเริ่มแปล".to_string()
+            } else {
+                "ยังเชื่อมต่อระบบแปลในเครื่องไม่ได้ — เปิด LM Studio แล้วกด Start Server ก่อนเริ่มแปล".to_string()
+            }
+        })?;
     } else if api_key.is_empty() {
-        return Err("ยังไม่ได้ใส่คีย์ Soniox — ไปที่ ตั้งค่า → Soniox เพื่อกรอกคีย์".into());
+        return Err("ยังไม่ได้ตั้งค่าคีย์ Soniox — ไปที่ ตั้งค่า → Soniox เพื่อกรอกคีย์".into());
     }
     let mic_check = mic_id.clone();
     tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
@@ -497,7 +501,7 @@ async fn start_stream(api: State<'_, Api>) -> Result<(), String> {
         live.started_at = Some(settings::now_ms());
         live.status = "connecting".into();
         live.message = if engine == "local" {
-            "กำลังโหลดโมเดล ASR…".into()
+            "กำลังเตรียมระบบแปล…".into()
         } else {
             String::new()
         };
@@ -832,7 +836,7 @@ async fn openrouter_chat(
         .trim()
         .to_string();
     if key.is_empty() {
-        return Err("ยังไม่ได้ใส่คีย์ OpenRouter — ไปที่ ตั้งค่า → OpenRouter เพื่อกรอกคีย์".into());
+        return Err("ยังไม่ได้ตั้งค่าคีย์ผู้ช่วย AI — ไปที่ ตั้งค่า → OpenRouter เพื่อกรอกคีย์".into());
     }
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(60))
@@ -851,15 +855,16 @@ async fn openrouter_chat(
         }))
         .send()
         .await
-        .map_err(|e| format!("เชื่อมต่อ OpenRouter ไม่สำเร็จ: {e}"))?;
+        .map_err(|_| "เชื่อมต่อผู้ช่วย AI ไม่สำเร็จ — ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่".to_string())?;
     let status = response.status();
     let body: serde_json::Value = response.json().await.unwrap_or(serde_json::Value::Null);
     if !status.is_success() {
-        let detail = body
-            .pointer("/error/message")
-            .and_then(|v| v.as_str())
-            .unwrap_or("unknown error");
-        return Err(format!("OpenRouter ({}): {}", status.as_u16(), detail));
+        let message = match status.as_u16() {
+            401 | 403 => "คีย์ผู้ช่วย AI ไม่ถูกต้องหรือหมดอายุ — ตรวจสอบที่ ตั้งค่า → OpenRouter",
+            429 => "ใช้งานผู้ช่วย AI บ่อยเกินไป — รอสักครู่แล้วลองใหม่",
+            _ => "ผู้ช่วย AI ขัดข้อง — ลองใหม่อีกครั้ง",
+        };
+        return Err(message.to_string());
     }
     let content = body
         .pointer("/choices/0/message/content")
@@ -868,7 +873,7 @@ async fn openrouter_chat(
         .trim()
         .to_string();
     if content.is_empty() {
-        return Err("OpenRouter ไม่ได้ส่งคำตอบกลับมา".into());
+        return Err("ผู้ช่วย AI ไม่ได้ตอบกลับ — ลองใหม่อีกครั้ง".into());
     }
     Ok(content)
 }
