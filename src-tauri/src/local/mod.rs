@@ -15,28 +15,25 @@ use tokio::sync::mpsc;
 const SENSEVOICE_URL: &str = "https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main/model.int8.onnx";
 const TOKENS_URL: &str = "https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main/tokens.txt";
 const SPEAKER_URL: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx";
-const WHISPER_ENCODER_URL: &str =
-    "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-small/resolve/main/small-encoder.int8.onnx";
-const WHISPER_DECODER_URL: &str =
-    "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-small/resolve/main/small-decoder.int8.onnx";
-const WHISPER_TOKENS_URL: &str =
-    "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-small/resolve/main/small-tokens.txt";
 const THAI_ENCODER_URL: &str =
     "https://huggingface.co/lomasub/lomasub-open-onnx/resolve/main/encoder.int8.onnx";
 const THAI_DECODER_URL: &str =
     "https://huggingface.co/lomasub/lomasub-open-onnx/resolve/main/decoder.int8.onnx";
 const THAI_TOKENS_URL: &str =
     "https://huggingface.co/lomasub/lomasub-open-onnx/resolve/main/tokens.txt";
+const LID_ENCODER_URL: &str =
+    "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny/resolve/main/tiny-encoder.int8.onnx";
+const LID_DECODER_URL: &str =
+    "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny/resolve/main/tiny-decoder.int8.onnx";
 
 const MIN_MODEL_BYTES: u64 = 50_000_000;
 const MIN_TOKENS_BYTES: u64 = 1_000;
 const MIN_SPEAKER_BYTES: u64 = 1_000_000;
-const MIN_WHISPER_ENCODER_BYTES: u64 = 50_000_000;
-const MIN_WHISPER_DECODER_BYTES: u64 = 100_000_000;
-const MIN_WHISPER_TOKENS_BYTES: u64 = 100_000;
 const MIN_THAI_ENCODER_BYTES: u64 = 50_000_000;
 const MIN_THAI_DECODER_BYTES: u64 = 100_000_000;
 const MIN_THAI_TOKENS_BYTES: u64 = 100_000;
+const MIN_LID_ENCODER_BYTES: u64 = 10_000_000;
+const MIN_LID_DECODER_BYTES: u64 = 50_000_000;
 
 #[derive(Default)]
 pub struct DownloadState {
@@ -51,7 +48,7 @@ pub struct DownloadState {
 pub struct LocalStatus {
     pub asr_ready: bool,
     pub thai_ready: bool,
-    pub whisper_ready: bool,
+    pub lid_ready: bool,
     pub speaker_ready: bool,
     pub model_dir: String,
     pub downloading: bool,
@@ -66,12 +63,11 @@ pub struct ModelPaths {
     pub model: PathBuf,
     pub tokens: PathBuf,
     pub speaker: PathBuf,
-    pub whisper_encoder: PathBuf,
-    pub whisper_decoder: PathBuf,
-    pub whisper_tokens: PathBuf,
     pub thai_encoder: PathBuf,
     pub thai_decoder: PathBuf,
     pub thai_tokens: PathBuf,
+    pub lid_encoder: PathBuf,
+    pub lid_decoder: PathBuf,
 }
 
 pub fn model_paths() -> ModelPaths {
@@ -80,12 +76,11 @@ pub fn model_paths() -> ModelPaths {
         model: dir.join("sensevoice.int8.onnx"),
         tokens: dir.join("tokens.txt"),
         speaker: dir.join("speaker_campplus.onnx"),
-        whisper_encoder: dir.join("whisper-small-encoder.int8.onnx"),
-        whisper_decoder: dir.join("whisper-small-decoder.int8.onnx"),
-        whisper_tokens: dir.join("whisper-small-tokens.txt"),
         thai_encoder: dir.join("lomasub-encoder.int8.onnx"),
         thai_decoder: dir.join("lomasub-decoder.int8.onnx"),
         thai_tokens: dir.join("lomasub-tokens.txt"),
+        lid_encoder: dir.join("whisper-tiny-encoder.int8.onnx"),
+        lid_decoder: dir.join("whisper-tiny-decoder.int8.onnx"),
         dir,
     }
 }
@@ -106,11 +101,14 @@ pub fn thai_asr_ready() -> bool {
         && file_at_least(&p.thai_tokens, MIN_THAI_TOKENS_BYTES)
 }
 
-pub fn whisper_asr_ready() -> bool {
+pub fn lid_ready() -> bool {
     let p = model_paths();
-    file_at_least(&p.whisper_encoder, MIN_WHISPER_ENCODER_BYTES)
-        && file_at_least(&p.whisper_decoder, MIN_WHISPER_DECODER_BYTES)
-        && file_at_least(&p.whisper_tokens, MIN_WHISPER_TOKENS_BYTES)
+    file_at_least(&p.lid_encoder, MIN_LID_ENCODER_BYTES)
+        && file_at_least(&p.lid_decoder, MIN_LID_DECODER_BYTES)
+}
+
+pub fn auto_asr_ready() -> bool {
+    asr_ready() && thai_asr_ready() && lid_ready()
 }
 
 pub fn speaker_ready() -> bool {
@@ -122,7 +120,7 @@ pub fn status(inner: &Inner) -> LocalStatus {
     LocalStatus {
         asr_ready: asr_ready(),
         thai_ready: thai_asr_ready(),
-        whisper_ready: whisper_asr_ready(),
+        lid_ready: lid_ready(),
         speaker_ready: speaker_ready(),
         model_dir: model_paths().dir.to_string_lossy().to_string(),
         downloading: dl.running,
@@ -162,28 +160,10 @@ pub async fn download_models(inner: Arc<Inner>) {
         }
     };
 
-    let files: [(&str, &str, &PathBuf, u64); 9] = [
+    let files: [(&str, &str, &PathBuf, u64); 8] = [
         ("SenseVoiceSmall", SENSEVOICE_URL, &paths.model, MIN_MODEL_BYTES),
         ("tokens.txt", TOKENS_URL, &paths.tokens, MIN_TOKENS_BYTES),
         ("Speaker embedding", SPEAKER_URL, &paths.speaker, MIN_SPEAKER_BYTES),
-        (
-            "Whisper encoder (เวียดนาม)",
-            WHISPER_ENCODER_URL,
-            &paths.whisper_encoder,
-            MIN_WHISPER_ENCODER_BYTES,
-        ),
-        (
-            "Whisper decoder (เวียดนาม)",
-            WHISPER_DECODER_URL,
-            &paths.whisper_decoder,
-            MIN_WHISPER_DECODER_BYTES,
-        ),
-        (
-            "Whisper tokens (เวียดนาม)",
-            WHISPER_TOKENS_URL,
-            &paths.whisper_tokens,
-            MIN_WHISPER_TOKENS_BYTES,
-        ),
         (
             "Lomasub encoder (ไทย)",
             THAI_ENCODER_URL,
@@ -201,6 +181,18 @@ pub async fn download_models(inner: Arc<Inner>) {
             THAI_TOKENS_URL,
             &paths.thai_tokens,
             MIN_THAI_TOKENS_BYTES,
+        ),
+        (
+            "Whisper Tiny encoder (ตรวจจับภาษา)",
+            LID_ENCODER_URL,
+            &paths.lid_encoder,
+            MIN_LID_ENCODER_BYTES,
+        ),
+        (
+            "Whisper Tiny decoder (ตรวจจับภาษา)",
+            LID_DECODER_URL,
+            &paths.lid_decoder,
+            MIN_LID_DECODER_BYTES,
         ),
     ];
     let mut error = None;
@@ -603,6 +595,53 @@ impl SpeakerBook {
     }
 }
 
+fn sense_voice_recognizer(
+    paths: &ModelPaths,
+    language: &str,
+) -> Option<sherpa_onnx::OfflineRecognizer> {
+    let mut config = sherpa_onnx::OfflineRecognizerConfig::default();
+    config.model_config.sense_voice.model = Some(paths.model.to_string_lossy().to_string());
+    config.model_config.sense_voice.language = Some(match language {
+        "zh" => "zh".into(),
+        "en" => "en".into(),
+        "ja" => "ja".into(),
+        _ => "auto".into(),
+    });
+    config.model_config.sense_voice.use_itn = true;
+    config.model_config.tokens = Some(paths.tokens.to_string_lossy().to_string());
+    config.model_config.num_threads = 4;
+    config.model_config.provider = Some("cpu".into());
+    sherpa_onnx::OfflineRecognizer::create(&config)
+}
+
+fn lomasub_recognizer(paths: &ModelPaths) -> Option<sherpa_onnx::OfflineRecognizer> {
+    let mut config = sherpa_onnx::OfflineRecognizerConfig::default();
+    config.model_config.whisper.encoder =
+        Some(paths.thai_encoder.to_string_lossy().to_string());
+    config.model_config.whisper.decoder =
+        Some(paths.thai_decoder.to_string_lossy().to_string());
+    config.model_config.whisper.language = Some("th".into());
+    config.model_config.whisper.task = Some("transcribe".into());
+    config.model_config.tokens = Some(paths.thai_tokens.to_string_lossy().to_string());
+    config.model_config.num_threads = 4;
+    config.model_config.provider = Some("cpu".into());
+    sherpa_onnx::OfflineRecognizer::create(&config)
+}
+
+fn language_id(paths: &ModelPaths) -> Option<sherpa_onnx::SpokenLanguageIdentification> {
+    let config = sherpa_onnx::SpokenLanguageIdentificationConfig {
+        whisper: sherpa_onnx::SpokenLanguageIdentificationWhisperConfig {
+            encoder: Some(paths.lid_encoder.to_string_lossy().to_string()),
+            decoder: Some(paths.lid_decoder.to_string_lossy().to_string()),
+            tail_paddings: 0,
+        },
+        num_threads: 1,
+        debug: false,
+        provider: Some("cpu".into()),
+    };
+    sherpa_onnx::SpokenLanguageIdentification::create(&config)
+}
+
 fn run_asr(
     inner: Arc<Inner>,
     mut rx: mpsc::Receiver<Vec<u8>>,
@@ -612,37 +651,26 @@ fn run_asr(
     session: u64,
 ) {
     let paths = model_paths();
-    let mut config = sherpa_onnx::OfflineRecognizerConfig::default();
-    if cfg.language == "th" {
-        config.model_config.whisper.encoder =
-            Some(paths.thai_encoder.to_string_lossy().to_string());
-        config.model_config.whisper.decoder =
-            Some(paths.thai_decoder.to_string_lossy().to_string());
-        config.model_config.whisper.language = Some("th".into());
-        config.model_config.whisper.task = Some("transcribe".into());
-        config.model_config.tokens = Some(paths.thai_tokens.to_string_lossy().to_string());
-    } else if cfg.language == "vi" {
-        config.model_config.whisper.encoder =
-            Some(paths.whisper_encoder.to_string_lossy().to_string());
-        config.model_config.whisper.decoder =
-            Some(paths.whisper_decoder.to_string_lossy().to_string());
-        config.model_config.whisper.language = Some("vi".into());
-        config.model_config.whisper.task = Some("transcribe".into());
-        config.model_config.tokens = Some(paths.whisper_tokens.to_string_lossy().to_string());
+    let auto = cfg.language == "auto";
+    let lid = if auto { language_id(&paths) } else { None };
+    let general = if cfg.language != "th" {
+        sense_voice_recognizer(&paths, if auto { "auto" } else { &cfg.language })
     } else {
-        config.model_config.sense_voice.model = Some(paths.model.to_string_lossy().to_string());
-        config.model_config.sense_voice.language = Some(match cfg.language.as_str() {
-            "zh" => "zh".into(),
-            "en" => "en".into(),
-            "ja" => "ja".into(),
-            _ => "auto".into(),
-        });
-        config.model_config.sense_voice.use_itn = true;
-        config.model_config.tokens = Some(paths.tokens.to_string_lossy().to_string());
-    }
-    config.model_config.num_threads = 4;
-    config.model_config.provider = Some("cpu".into());
-    let Some(recognizer) = sherpa_onnx::OfflineRecognizer::create(&config) else {
+        None
+    };
+    let thai = if cfg.language == "th" || auto {
+        lomasub_recognizer(&paths)
+    } else {
+        None
+    };
+    let loaded = if auto {
+        lid.is_some() && general.is_some() && thai.is_some()
+    } else if cfg.language == "th" {
+        thai.is_some()
+    } else {
+        general.is_some()
+    };
+    if !loaded {
         set_error(
             &inner,
             session,
@@ -650,7 +678,7 @@ fn run_asr(
         );
         stop.store(true, Ordering::SeqCst);
         return;
-    };
+    }
 
     let speaker = if cfg.diarize && speaker_ready() {
         let ec = sherpa_onnx::SpeakerEmbeddingExtractorConfig {
@@ -698,13 +726,42 @@ fn run_asr(
             let Some(chunk) = chunker.push_frame(&frame) else {
                 continue;
             };
-            let stream = recognizer.create_stream();
-            stream.accept_waveform(16_000, &chunk.samples);
-            recognizer.decode(&stream);
-            let Some(result) = stream.get_result() else {
-                continue;
+            let raw_text = if auto {
+                let lang = lid
+                    .as_ref()
+                    .and_then(|id| {
+                        let ls = id.create_stream();
+                        ls.accept_waveform(16_000, &chunk.samples);
+                        id.compute(&ls).map(|r| r.lang)
+                    })
+                    .unwrap_or_default();
+                let rec = if lang == "th" {
+                    thai.as_ref()
+                } else {
+                    general.as_ref()
+                };
+                rec.map(|rec| {
+                    let stream = rec.create_stream();
+                    stream.accept_waveform(16_000, &chunk.samples);
+                    rec.decode(&stream);
+                    stream.get_result().map(|r| r.text).unwrap_or_default()
+                })
+                .unwrap_or_default()
+            } else {
+                let rec = if cfg.language == "th" {
+                    thai.as_ref()
+                } else {
+                    general.as_ref()
+                };
+                rec.map(|rec| {
+                    let stream = rec.create_stream();
+                    stream.accept_waveform(16_000, &chunk.samples);
+                    rec.decode(&stream);
+                    stream.get_result().map(|r| r.text).unwrap_or_default()
+                })
+                .unwrap_or_default()
             };
-            let text = clean_text(&result.text);
+            let text = clean_text(&raw_text);
             let text = if chunk.overlap {
                 dedupe_overlap(&prev_text, &text)
             } else {
@@ -849,7 +906,7 @@ fn run_translator(
     }
 }
 
-const TRANSLATE_SYSTEM: &str = r#"You are a professional subtitle translator. Translate the user's Chinese, English, Japanese, or Vietnamese text into natural, concise Thai for subtitles.
+const TRANSLATE_SYSTEM: &str = r#"You are a professional subtitle translator. Translate the user's Chinese, English, or Japanese text into natural, concise Thai for subtitles.
 
 Rules:
 - Output ONLY the Thai translation. No explanations, no quotes, no original text.
@@ -870,7 +927,7 @@ Examples:
 用户: 你们觉得怎么样？喜欢的话扣个1。
 ผู้ช่วย: คิดว่าไงบ้าง ชอบก็พิมพ์ 1"#;
 
-const TRANSLATE_SYSTEM_EN: &str = r#"You are a professional subtitle translator. Translate the user's Chinese, Thai, Japanese, Vietnamese, or English text into natural, concise English for subtitles.
+const TRANSLATE_SYSTEM_EN: &str = r#"You are a professional subtitle translator. Translate the user's Chinese, Thai, Japanese, or English text into natural, concise English for subtitles.
 
 Rules:
 - Output ONLY the English translation. No explanations, no quotes, no original text.
@@ -886,7 +943,7 @@ Assistant: What is this?
 用户: 今天我们要抽奖送三份礼物。
 Assistant: Today we're giving away three gifts."#;
 
-const TRANSLATE_SYSTEM_ZH: &str = r#"You are a professional subtitle translator. Translate the user's Chinese, Thai, Japanese, Vietnamese, or English text into natural, concise Simplified Chinese for subtitles.
+const TRANSLATE_SYSTEM_ZH: &str = r#"You are a professional subtitle translator. Translate the user's Chinese, Thai, Japanese, or English text into natural, concise Simplified Chinese for subtitles.
 
 Rules:
 - Output ONLY the Chinese translation. No explanations, no quotes, no original text.

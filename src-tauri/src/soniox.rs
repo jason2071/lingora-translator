@@ -240,20 +240,7 @@ async fn connect_and_run(
         .map_err(|_| "บริการแปลไม่ตอบสนอง — ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่".to_string())?
         .map_err(|_| "เชื่อมต่อบริการแปลไม่สำเร็จ — ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่".to_string())?;
 
-    let start = json!({
-        "model": "stt-rt-v6",
-        "audio_format": "pcm_s16le",
-        "sample_rate": 16000,
-        "num_channels": 1,
-        "language_hints": cfg.language_hints,
-        "enable_language_identification": true,
-        "enable_speaker_diarization": true,
-        "enable_endpoint_detection": true,
-        "endpoint_latency_adjustment_level": 2,
-        "endpoint_sensitivity": 0.3,
-        "max_endpoint_delay_ms": 1200,
-        "translation": { "type": "one_way", "target_language": cfg.target_language }
-    });
+    let start = start_message(cfg);
     ws.send(Message::Text(start.to_string().into()))
         .await
         .map_err(|e| e.to_string())?;
@@ -330,6 +317,26 @@ async fn connect_and_run(
     Ok(())
 }
 
+fn start_message(cfg: &StreamConfig) -> Value {
+    let mut start = json!({
+        "model": "stt-rt-v6",
+        "audio_format": "pcm_s16le",
+        "sample_rate": 16000,
+        "num_channels": 1,
+        "enable_language_identification": true,
+        "enable_speaker_diarization": true,
+        "enable_endpoint_detection": true,
+        "endpoint_latency_adjustment_level": 2,
+        "endpoint_sensitivity": 0.3,
+        "max_endpoint_delay_ms": 1200,
+        "translation": { "type": "one_way", "target_language": cfg.target_language }
+    });
+    if !cfg.language_hints.is_empty() {
+        start["language_hints"] = json!(cfg.language_hints);
+    }
+    start
+}
+
 /// Returns Ok(true) when the server sent its finished response.
 fn handle_message(
     text: &str,
@@ -370,6 +377,18 @@ mod tests {
             .iter()
             .map(|l| (l.speaker.clone(), l.original.clone(), l.translation.clone()))
             .collect()
+    }
+
+    #[test]
+    fn auto_omits_language_hints_and_explicit_keeps_them() {
+        let mut cfg = StreamConfig {
+            api_key: "k".into(),
+            target_language: "en".into(),
+            language_hints: vec![],
+        };
+        assert!(start_message(&cfg).get("language_hints").is_none());
+        cfg.language_hints = vec!["ja".into()];
+        assert_eq!(start_message(&cfg)["language_hints"], json!(["ja"]));
     }
 
     #[test]

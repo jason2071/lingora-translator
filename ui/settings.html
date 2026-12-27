@@ -150,7 +150,7 @@
 
       <section id="pane-local" class="pane">
         <h1 class="page-title">Local (ฟรี)</h1>
-        <p class="lead">แปลในเครื่อง ไม่ใช้ Soniox — ถอดเสียงด้วย SenseVoiceSmall (จีน/อังกฤษ/ญี่ปุ่น), Lomasub (ไทย) หรือ Whisper (เวียดนาม) แล้วแปลผ่าน LM Studio</p>
+        <p class="lead">แปลในเครื่อง ไม่ใช้ Soniox — ถอดเสียงด้วย SenseVoiceSmall (จีน/อังกฤษ/ญี่ปุ่น) หรือ Lomasub (ไทย); โหมดออโต้ตรวจจับภาษาผ่าน Whisper Tiny LID</p>
         <div class="engine-banner">
           <span id="localEngineDot" class="dot"></span>
           <span id="localEngineText" class="engine-banner-text"></span>
@@ -166,13 +166,13 @@
             <span id="thaiAsrDot" class="dot"></span><strong>Lomasub Open (เสียงไทย)</strong><span id="thaiAsrState">…</span>
           </div>
           <div class="key-row">
-            <span id="whisperAsrDot" class="dot"></span><strong>Whisper Small (เสียงเวียดนาม)</strong><span id="whisperAsrState">…</span>
+            <span id="lidDot" class="dot"></span><strong>Language ID (โหมดออโต้)</strong><span id="lidState">…</span>
           </div>
           <div class="key-row">
             <span id="spkDot" class="dot"></span><strong>Speaker embedding</strong><span id="spkState">…</span>
           </div>
           <div class="update-actions">
-            <button id="dlLocal" class="btn-secondary" type="button">โหลดโมเดล (~940MB)</button>
+            <button id="dlLocal" class="btn-secondary" type="button">โหลดโมเดล (~670MB)</button>
           </div>
           <div id="dlBar" class="dl-bar" hidden><div id="dlFill" class="dl-fill"></div></div>
           <p id="dlHint" class="hint"></p>
@@ -519,14 +519,14 @@ async function refreshLocalStatus() {
     const st = await invoke('get_local_status');
     const asrReady = st.asr_ready;
     const thaiReady = st.thai_ready;
-    const whisperReady = st.whisper_ready;
+    const lidReady = st.lid_ready;
     const spkReady = st.speaker_ready;
     $('#asrDot').className = 'dot' + (asrReady ? ' live' : '');
     $('#asrState').textContent = asrReady ? 'พร้อมใช้' : (st.downloading ? 'กำลังโหลด…' : 'ยังไม่โหลด');
     $('#thaiAsrDot').className = 'dot' + (thaiReady ? ' live' : '');
     $('#thaiAsrState').textContent = thaiReady ? 'พร้อมใช้' : (st.downloading ? 'กำลังโหลด…' : 'ยังไม่โหลด');
-    $('#whisperAsrDot').className = 'dot' + (whisperReady ? ' live' : '');
-    $('#whisperAsrState').textContent = whisperReady ? 'พร้อมใช้' : (st.downloading ? 'กำลังโหลด…' : 'ยังไม่โหลด');
+    $('#lidDot').className = 'dot' + (lidReady ? ' live' : '');
+    $('#lidState').textContent = lidReady ? 'พร้อมใช้' : (st.downloading ? 'กำลังโหลด…' : 'ยังไม่โหลด');
     $('#spkDot').className = 'dot' + (spkReady ? ' live' : '');
     $('#spkState').textContent = spkReady ? 'พร้อมใช้' : (st.downloading ? 'กำลังโหลด…' : 'ยังไม่โหลด');
     for (const [dotId, stateId, ready] of [
@@ -537,9 +537,9 @@ async function refreshLocalStatus() {
       $(`#${stateId}`).textContent = ready ? 'พร้อมใช้' : (st.downloading ? 'กำลังโหลด…' : 'ยังไม่โหลด');
     }
     const btn = $('#dlLocal');
-    const allReady = asrReady && thaiReady && whisperReady && spkReady;
+    const allReady = asrReady && thaiReady && lidReady && spkReady;
     btn.disabled = st.downloading || allReady;
-    btn.textContent = allReady ? 'โมเดลพร้อมแล้ว' : 'โหลดโมเดล (~940MB)';
+    btn.textContent = allReady ? 'โมเดลพร้อมแล้ว' : 'โหลดโมเดล (~670MB)';
     const bar = $('#dlBar');
     const hint = $('#dlHint');
     if (st.downloading) {
@@ -555,7 +555,7 @@ async function refreshLocalStatus() {
       if (st.error) {
         hint.style.color = 'var(--err)';
         hint.textContent = `โหลดไม่สำเร็จ: ${st.error}`;
-      } else if (asrReady && thaiReady && whisperReady && spkReady) {
+      } else if (asrReady && thaiReady && lidReady && spkReady) {
         hint.style.color = 'var(--ok)';
         hint.textContent = 'โมเดลพร้อมใช้ในเครื่องแล้ว';
       } else {

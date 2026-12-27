@@ -44,12 +44,11 @@
           <svg class="lang-caret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
         </button>
         <div id="sourceLangMenu" class="lang-menu" role="listbox" aria-label="เสียงต้นทาง" hidden>
-          <button class="lang-opt" type="button" role="option" data-value="auto" aria-selected="true">ออโต้<em>จีน · อังกฤษ</em></button>
-          <button class="lang-opt" type="button" role="option" data-value="en" aria-selected="false">อังกฤษ</button>
+          <button class="lang-opt" type="button" role="option" data-value="auto" aria-selected="true">ออโต้</button>
           <button class="lang-opt" type="button" role="option" data-value="zh" aria-selected="false">จีน</button>
-          <button class="lang-opt" type="button" role="option" data-value="th" aria-selected="false">ไทย</button>
           <button class="lang-opt" type="button" role="option" data-value="ja" aria-selected="false">ญี่ปุ่น</button>
-          <button class="lang-opt" type="button" role="option" data-value="vi" aria-selected="false">เวียดนาม</button>
+          <button class="lang-opt" type="button" role="option" data-value="th" aria-selected="false">ไทย</button>
+          <button class="lang-opt" type="button" role="option" data-value="en" aria-selected="false">อังกฤษ</button>
         </div>
       </div>
       <span class="lang-swap">
@@ -67,9 +66,9 @@
           <svg class="lang-caret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
         </button>
         <div id="targetLangMenu" class="lang-menu" role="listbox" aria-label="ปลายทาง" hidden>
+          <button class="lang-opt" type="button" role="option" data-value="zh" aria-selected="false">จีน</button>
           <button class="lang-opt" type="button" role="option" data-value="th" aria-selected="true">ไทย</button>
           <button class="lang-opt" type="button" role="option" data-value="en" aria-selected="false">อังกฤษ</button>
-          <button class="lang-opt" type="button" role="option" data-value="zh" aria-selected="false">จีน</button>
         </div>
       </div>
     </div>
@@ -369,7 +368,7 @@ const LABELS = {
   error: 'มีปัญหา',
 };
 
-const SOURCE_LANGS = { auto: 'ออโต้', en: 'อังกฤษ', zh: 'จีน', th: 'ไทย', ja: 'ญี่ปุ่น', vi: 'เวียดนาม' };
+const SOURCE_LANGS = { auto: 'ออโต้', en: 'อังกฤษ', zh: 'จีน', th: 'ไทย', ja: 'ญี่ปุ่น' };
 const TARGET_LANGS = { th: 'ไทย', en: 'อังกฤษ', zh: 'จีน' };
 const langSelects = [];
 

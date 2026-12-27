@@ -369,7 +369,7 @@ fn save_settings(api: State<Api>, patch: SettingsPatch) -> SettingsView {
         }
     }
     if let Some(v) = patch.source_language {
-        if matches!(v.as_str(), "auto" | "zh" | "en" | "th" | "ja" | "vi") {
+        if matches!(v.as_str(), "auto" | "zh" | "en" | "th" | "ja") {
             s.source_language = v;
         }
     }
@@ -429,18 +429,17 @@ async fn start_stream(api: State<'_, Api>) -> Result<(), String> {
         };
         let mic_device_id = s.mic_device_id.trim().to_string();
         let source_language = match s.source_language.as_str() {
-            "zh" | "en" | "th" | "ja" | "vi" => s.source_language.clone(),
+            "zh" | "en" | "th" | "ja" => s.source_language.clone(),
             _ => "auto".to_string(),
         };
-        // Auto keeps the original zh+en hints (still detects other languages);
+        // Auto sends no hints so Soniox detects any supported language;
         // picking a specific source language narrows the hint to that language.
         let hints = match source_language.as_str() {
             "zh" => vec!["zh".to_string()],
             "en" => vec!["en".to_string()],
             "th" => vec!["th".to_string()],
             "ja" => vec!["ja".to_string()],
-            "vi" => vec!["vi".to_string()],
-            _ => vec!["zh".to_string(), "en".to_string()],
+            _ => Vec::new(),
         };
         (
             std::env::var("SONIOX_API_KEY").unwrap_or_default().trim().to_string(),
@@ -457,17 +456,17 @@ async fn start_stream(api: State<'_, Api>) -> Result<(), String> {
     };
     let mic_id = (!mic_device_id.is_empty()).then(|| mic_device_id.clone());
     if engine == "local" {
-        if source_language == "th" {
-            if !local::thai_asr_ready() {
+        if source_language == "auto" {
+            if !local::auto_asr_ready() {
                 return Err(
-                    "ยังไม่มีโมเดลแปลงเสียงไทยในเครื่อง — ไปที่ ตั้งค่า → Local (ฟรี) แล้วกดโหลดโมเดล"
+                    "ยังไม่มีโมเดลโหมดออโต้ในเครื่อง — ไปที่ ตั้งค่า → Local (ฟรี) แล้วกดโหลดโมเดล"
                         .into(),
                 );
             }
-        } else if source_language == "vi" {
-            if !local::whisper_asr_ready() {
+        } else if source_language == "th" {
+            if !local::thai_asr_ready() {
                 return Err(
-                    "ยังไม่มีโมเดลแปลงเสียงเวียดนามในเครื่อง — ไปที่ ตั้งค่า → Local (ฟรี) แล้วกดโหลดโมเดล"
+                    "ยังไม่มีโมเดลแปลงเสียงไทยในเครื่อง — ไปที่ ตั้งค่า → Local (ฟรี) แล้วกดโหลดโมเดล"
                         .into(),
                 );
             }
