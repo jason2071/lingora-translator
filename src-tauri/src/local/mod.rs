@@ -373,6 +373,7 @@ const MAX_SPEAKERS: usize = 15;
 struct Chunk {
     samples: Vec<f32>,
     overlap: bool,
+    pause_ms: u64,
 }
 
 struct Chunker {
@@ -382,7 +383,12 @@ struct Chunker {
     speech_samples: usize,
     last_speech_end: usize,
     overlap_next: bool,
+    lead_silence_frames: usize,
+    prev_tail_frames: usize,
+    had_chunk: bool,
 }
+
+const FRAME_MS: u64 = 32;
 
 impl Chunker {
     fn new() -> Self {
@@ -393,16 +399,30 @@ impl Chunker {
             speech_samples: 0,
             last_speech_end: 0,
             overlap_next: false,
+            lead_silence_frames: 0,
+            prev_tail_frames: 0,
+            had_chunk: false,
         }
     }
 
-    fn reset(&mut self, with_overlap: bool, overlap: Vec<f32>) {
+    fn reset(&mut self, with_overlap: bool, overlap: Vec<f32>, tail_frames: usize) {
         self.buf = overlap;
         self.silence_frames = 0;
         self.saw_speech = with_overlap;
         self.speech_samples = if with_overlap { self.buf.len() } else { 0 };
         self.last_speech_end = self.buf.len();
         self.overlap_next = with_overlap;
+        self.lead_silence_frames = 0;
+        self.prev_tail_frames = tail_frames;
+        self.had_chunk = true;
+    }
+
+    fn pause_ms(&self) -> u64 {
+        if self.had_chunk {
+            (self.prev_tail_frames + self.lead_silence_frames) as u64 * FRAME_MS
+        } else {
+            0
+        }
     }
 
     fn push_frame(&mut self, frame: &[f32]) -> Option<Chunk> {
@@ -417,6 +437,9 @@ impl Chunker {
             self.last_speech_end = self.buf.len();
         } else {
             self.silence_frames += 1;
+            if !self.saw_speech {
+                self.lead_silence_frames += 1;
+            }
         }
         if !self.saw_speech {
             let max = PRE_ROLL_FRAMES * FRAME;
@@ -430,11 +453,13 @@ impl Chunker {
         if self.silence_frames >= SILENCE_FRAMES_END {
             let chunk = self.buf[..self.last_speech_end].to_vec();
             let speech = self.speech_samples;
-            self.reset(false, Vec::new());
+            let pause_ms = self.pause_ms();
+            self.reset(false, Vec::new(), SILENCE_FRAMES_END);
             if speech >= MIN_SPEECH_SAMPLES && chunk.len() >= MIN_SPEECH_SAMPLES {
                 Some(Chunk {
                     samples: chunk,
                     overlap: overlap_flag,
+                    pause_ms,
                 })
             } else {
                 None
@@ -442,12 +467,14 @@ impl Chunker {
         } else if self.buf.len() >= MAX_CHUNK_SAMPLES {
             let chunk = self.buf.clone();
             let speech = self.speech_samples;
+            let pause_ms = self.pause_ms();
             let carry = chunk[chunk.len() - OVERLAP_SAMPLES..].to_vec();
-            self.reset(true, carry);
+            self.reset(true, carry, 0);
             if speech >= MIN_SPEECH_SAMPLES {
                 Some(Chunk {
                     samples: chunk,
                     overlap: overlap_flag,
+                    pause_ms,
                 })
             } else {
                 None
@@ -788,6 +815,7 @@ fn run_asr(
             } else {
                 "1".into()
             };
+            let pause_ms = chunk.pause_ms;
             prev_text = text.clone();
             let index = {
                 let mut live = inner.live.lock().unwrap();
@@ -799,6 +827,7 @@ fn run_asr(
                     ts: settings::now_ms(),
                     original: text.clone(),
                     translation: String::new(),
+                    pause_ms,
                 });
                 live.lines.len() - 1
             };
@@ -1194,6 +1223,35 @@ fn translate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chunker_reports_pause_before_new_speech() {
+        let mut chunker = Chunker::new();
+        let loud = vec![0.1f32; FRAME];
+        let silence = vec![0f32; FRAME];
+        let mut first = None;
+        for _ in 0..20 {
+            first = chunker.push_frame(&loud).or(first);
+        }
+        for _ in 0..SILENCE_FRAMES_END {
+            first = chunker.push_frame(&silence).or(first);
+        }
+        assert_eq!(first.expect("first chunk").pause_ms, 0);
+        for _ in 0..40 {
+            assert!(chunker.push_frame(&silence).is_none());
+        }
+        for _ in 0..20 {
+            let _ = chunker.push_frame(&loud);
+        }
+        let mut second = None;
+        for _ in 0..SILENCE_FRAMES_END {
+            second = chunker.push_frame(&silence).or(second);
+        }
+        assert_eq!(
+            second.expect("second chunk").pause_ms,
+            (SILENCE_FRAMES_END as u64 + 40) * FRAME_MS
+        );
+    }
 
     #[test]
     fn clean_text_strips_sensevoice_tags() {

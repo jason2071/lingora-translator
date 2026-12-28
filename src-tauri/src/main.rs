@@ -138,12 +138,19 @@ struct StateView {
     session_id: u64,
     font_size: u32,
     overlay_opacity: f32,
+    overlay_text_color: String,
+    overlay_shadow_color: String,
+    overlay_shadow_strength: f32,
 }
 
 #[derive(Serialize)]
 struct SettingsView {
     font_size: u32,
     overlay_opacity: f32,
+    overlay_text_color: String,
+    overlay_shadow_color: String,
+    overlay_shadow_strength: f32,
+    overlay_show_original: bool,
     agent_font_size: u32,
     openrouter_model: String,
     target_language: String,
@@ -165,6 +172,9 @@ struct SettingsView {
 struct SettingsPatch {
     font_size: Option<u32>,
     overlay_opacity: Option<f32>,
+    overlay_text_color: Option<String>,
+    overlay_shadow_color: Option<String>,
+    overlay_shadow_strength: Option<f32>,
     overlay_show_original: Option<bool>,
     agent_font_size: Option<u32>,
     openrouter_model: Option<String>,
@@ -212,11 +222,22 @@ fn has_env(name: &str) -> bool {
     std::env::var(name).map(|v| !v.trim().is_empty()).unwrap_or(false)
 }
 
+fn valid_hex_color(value: &str) -> bool {
+    let v = value.trim();
+    matches!(v.len(), 4 | 7)
+        && v.starts_with('#')
+        && v[1..].chars().all(|c| c.is_ascii_hexdigit())
+}
+
 fn settings_view(inner: &Inner) -> SettingsView {
     let s = inner.settings.lock().unwrap();
     SettingsView {
         font_size: s.font_size,
         overlay_opacity: s.overlay_opacity,
+        overlay_text_color: s.overlay_text_color.clone(),
+        overlay_shadow_color: s.overlay_shadow_color.clone(),
+        overlay_shadow_strength: s.overlay_shadow_strength,
+        overlay_show_original: s.overlay_show_original,
         agent_font_size: s.agent_font_size,
         openrouter_model: s.openrouter_model.clone(),
         target_language: s.target_language.clone(),
@@ -250,6 +271,9 @@ fn get_state(api: State<Api>) -> StateView {
         session_id: live.session_id,
         font_size: s.font_size,
         overlay_opacity: s.overlay_opacity,
+        overlay_text_color: s.overlay_text_color.clone(),
+        overlay_shadow_color: s.overlay_shadow_color.clone(),
+        overlay_shadow_strength: s.overlay_shadow_strength,
     }
 }
 
@@ -302,9 +326,13 @@ fn save_overlay_bounds(app: tauri::AppHandle, api: State<Api>) {
 #[tauri::command]
 fn set_overlay(app: tauri::AppHandle, api: State<Api>, on: bool) {
     api.inner.live.lock().unwrap().overlay_on = on;
-    if !on {
-        if let Some(overlay) = app.get_webview_window("overlay") {
+    if let Some(overlay) = app.get_webview_window("overlay") {
+        if on {
+            let _ = overlay.set_ignore_cursor_events(false);
+            let _ = overlay.show();
+        } else {
             let _ = overlay.set_ignore_cursor_events(true);
+            let _ = overlay.hide();
         }
     }
 }
@@ -349,7 +377,20 @@ fn save_settings(api: State<Api>, patch: SettingsPatch) -> SettingsView {
         s.font_size = v.clamp(18, 48);
     }
     if let Some(v) = patch.overlay_opacity {
-        s.overlay_opacity = v.clamp(0.5, 0.98);
+        s.overlay_opacity = v.clamp(0.0, 0.95);
+    }
+    if let Some(v) = patch.overlay_text_color {
+        if valid_hex_color(&v) {
+            s.overlay_text_color = v.to_ascii_lowercase();
+        }
+    }
+    if let Some(v) = patch.overlay_shadow_color {
+        if valid_hex_color(&v) {
+            s.overlay_shadow_color = v.to_ascii_lowercase();
+        }
+    }
+    if let Some(v) = patch.overlay_shadow_strength {
+        s.overlay_shadow_strength = v.clamp(0.0, 1.0);
     }
     if let Some(v) = patch.overlay_show_original {
         s.overlay_show_original = v;
@@ -1025,14 +1066,15 @@ fn main() {
                 WebviewUrl::App("overlay.html".into()),
             )
             .title("Lingora Overlay")
-            .inner_size(1100.0, 280.0)
-            .min_inner_size(360.0, 140.0)
+            .inner_size(900.0, 130.0)
+            .min_inner_size(260.0, 70.0)
             .decorations(false)
             .transparent(true)
             .always_on_top(true)
             .skip_taskbar(true)
             .focused(false)
             .shadow(false)
+            .visible(false)
             .resizable(true)
             .build()?;
 
@@ -1069,12 +1111,12 @@ fn main() {
                     let scale = monitor.scale_factor();
                     let screen_w = monitor.size().width as f64 / scale;
                     let screen_h = monitor.size().height as f64 / scale;
-                    let width = (screen_w - 64.0).min(1200.0);
-                    let height = 280.0;
+                    let width = (screen_w - 96.0).min(960.0);
+                    let height = 130.0;
                     let _ = overlay.set_size(tauri::LogicalSize::new(width, height));
                     let _ = overlay.set_position(tauri::LogicalPosition::new(
                         (screen_w - width) / 2.0,
-                        screen_h - height - 70.0,
+                        screen_h - height - 48.0,
                     ));
                 }
             }
@@ -1113,12 +1155,14 @@ mod tests {
                 ts: 1_000,
                 original: "Hello".into(),
                 translation: "สวัสดี".into(),
+                pause_ms: 0,
             },
             soniox::Line {
                 speaker: "2".into(),
                 ts: 7_000,
                 original: "ขอบคุณ".into(),
                 translation: String::new(),
+                pause_ms: 0,
             },
         ];
         let text = format_transcript(&lines);

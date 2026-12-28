@@ -17,6 +17,9 @@ pub struct Settings {
     pub language_hints: Vec<String>,
     pub font_size: u32,
     pub overlay_opacity: f32,
+    pub overlay_text_color: String,
+    pub overlay_shadow_color: String,
+    pub overlay_shadow_strength: f32,
     pub agent_font_size: u32,
     pub openrouter_model: String,
     pub overlay_x: Option<f64>,
@@ -39,7 +42,10 @@ impl Default for Settings {
             source_language: "auto".into(),
             language_hints: vec!["zh".into(), "en".into()],
             font_size: 20,
-            overlay_opacity: 0.9,
+            overlay_opacity: 0.55,
+            overlay_text_color: "#ffffff".into(),
+            overlay_shadow_color: "#000000".into(),
+            overlay_shadow_strength: 0.85,
             agent_font_size: 14,
             openrouter_model: "google/gemini-3.1-flash-lite".into(),
             overlay_x: None,
@@ -139,6 +145,9 @@ mod tests {
         assert_eq!(old.agent_font_size, 14);
         assert_eq!(old.mic_device_id, "");
         assert_eq!(old.overlay_w, None);
+        assert_eq!(old.overlay_text_color, "#ffffff");
+        assert_eq!(old.overlay_shadow_color, "#000000");
+        assert!((old.overlay_shadow_strength - 0.85).abs() < 1e-6);
         assert!(old.overlay_show_original);
         assert_eq!(Settings::default().font_size, 20);
     }

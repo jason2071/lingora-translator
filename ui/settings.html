@@ -26,7 +26,7 @@
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 10v4M8 6v12M12 9v6M16 5v14M20 10v4"/></svg>
         </span>
         <span class="brand-name" data-tauri-drag-region>Lingora</span>
-        <span class="brand-ver" data-tauri-drag-region>v0.5.0</span>
+        <span class="brand-ver" data-tauri-drag-region>v0.6.0</span>
         <span class="badge" data-tauri-drag-region>ฟรี</span>
       </div>
 
@@ -125,7 +125,7 @@
 
       <section id="pane-captions" class="pane">
         <h1 class="page-title">ซับไตเติล</h1>
-        <p class="lead">ปรับขนาดตัวอักษรและความทึบของการ์ดซับลอยตัว และขนาดตัวอักษรในแผง Agent</p>
+        <p class="lead">ปรับขนาดตัวอักษร สี และเงาของซับลอยตัว และขนาดตัวอักษรในแผง Agent</p>
         <div class="panel">
           <div class="slider-head">
             <span class="label" style="margin:0">ขนาดตัวอักษร</span>
@@ -133,10 +133,28 @@
           </div>
           <input id="font" type="range" min="18" max="48" step="1">
           <div class="slider-head">
-            <span class="label" style="margin:0">ความทึบของการ์ด</span>
+            <span class="label" style="margin:0">พื้นหลังหลังซับ</span>
             <span id="opacityVal" class="value"></span>
           </div>
-          <input id="opacity" type="range" min="0.5" max="0.98" step="0.01" style="margin-bottom:0">
+          <input id="opacity" type="range" min="0" max="0.95" step="0.01">
+          <p class="hint" style="margin:-4px 0 12px">0% = โปร่งสนิท เห็นแค่ตัวหนังสือกับเงา</p>
+          <label class="color-row" for="overlayTextColor">
+            <span>สีตัวอักษร</span>
+            <input id="overlayTextColor" type="color">
+          </label>
+          <label class="color-row" for="overlayShadowColor">
+            <span>สีเงา</span>
+            <input id="overlayShadowColor" type="color">
+          </label>
+          <div class="slider-head">
+            <span class="label" style="margin:0">ความเข้มเงา</span>
+            <span id="shadowVal" class="value"></span>
+          </div>
+          <input id="overlayShadowStrength" type="range" min="0" max="1" step="0.01">
+          <label class="check-row" for="overlayShowOriginal">
+            <input type="checkbox" id="overlayShowOriginal">
+            แสดงข้อความต้นฉบับใน overlay
+          </label>
         </div>
         <div class="panel">
           <h2 class="sec">แผง Agent</h2>
@@ -380,7 +398,15 @@ async function loadSettings() {
   $('#font').value = s.font_size;
   $('#fontVal').textContent = `${s.font_size} px`;
   $('#opacity').value = s.overlay_opacity;
-  $('#opacityVal').textContent = `${Math.round(s.overlay_opacity * 100)}%`;
+  $('#opacityVal').textContent = `${Math.round((Number(s.overlay_opacity) || 0) * 100)}%`;
+  $('#overlayTextColor').value = s.overlay_text_color || '#ffffff';
+  $('#overlayShadowColor').value = s.overlay_shadow_color || '#000000';
+  const shadowStrength = Number.isFinite(Number(s.overlay_shadow_strength))
+    ? Number(s.overlay_shadow_strength)
+    : 0.85;
+  $('#overlayShadowStrength').value = shadowStrength;
+  $('#shadowVal').textContent = `${Math.round(shadowStrength * 100)}%`;
+  $('#overlayShowOriginal').checked = s.overlay_show_original !== false;
   const agentFont = Number(s.agent_font_size) || 14;
   $('#agentFont').value = agentFont;
   $('#agentFontVal').textContent = `${agentFont} px`;
@@ -474,6 +500,15 @@ $('#opacity').addEventListener('input', (e) => {
   $('#opacityVal').textContent = `${Math.round(Number(e.target.value) * 100)}%`;
 });
 $('#opacity').addEventListener('change', (e) => saveSettings({ overlay_opacity: Number(e.target.value) }));
+$('#overlayTextColor').addEventListener('change', (e) => saveSettings({ overlay_text_color: e.target.value }));
+$('#overlayShadowColor').addEventListener('change', (e) => saveSettings({ overlay_shadow_color: e.target.value }));
+$('#overlayShadowStrength').addEventListener('input', (e) => {
+  $('#shadowVal').textContent = `${Math.round(Number(e.target.value) * 100)}%`;
+});
+$('#overlayShadowStrength').addEventListener('change', (e) =>
+  saveSettings({ overlay_shadow_strength: Number(e.target.value) }),
+);
+$('#overlayShowOriginal').addEventListener('change', (e) => saveSettings({ overlay_show_original: e.target.checked }));
 
 $('#agentFont').addEventListener('input', (e) => {
   $('#agentFontVal').textContent = `${e.target.value} px`;

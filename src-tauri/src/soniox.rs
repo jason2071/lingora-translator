@@ -30,6 +30,8 @@ pub struct Line {
     pub ts: u64,
     pub original: String,
     pub translation: String,
+    #[serde(default)]
+    pub pause_ms: u64,
 }
 
 #[derive(Default)]
@@ -100,6 +102,7 @@ impl Tokens {
                             ts: crate::settings::now_ms(),
                             original: text.to_string(),
                             translation: String::new(),
+                            pause_ms: 0,
                         });
                         self.force_new_line = false;
                     } else if let Some(line) = self.lines.last_mut() {
@@ -147,6 +150,7 @@ impl Tokens {
                 ts: crate::settings::now_ms(),
                 original: String::new(),
                 translation: text.to_string(),
+                pause_ms: 0,
             });
             self.translation_target = Some(self.lines.len() - 1);
         }
@@ -164,6 +168,7 @@ impl Tokens {
                     ts: crate::settings::now_ms(),
                     original: self.nonfinal_original.clone(),
                     translation: String::new(),
+                    pause_ms: 0,
                 });
             } else if let Some(line) = lines.last_mut() {
                 line.original.push_str(&self.nonfinal_original);
@@ -186,6 +191,7 @@ impl Tokens {
                     ts: crate::settings::now_ms(),
                     original: String::new(),
                     translation: self.nonfinal_translation.clone(),
+                    pause_ms: 0,
                 });
             }
         }
